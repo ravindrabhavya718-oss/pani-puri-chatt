@@ -76,8 +76,9 @@ export function VendorConsole({
       setQrDataUrl('');
       return;
     }
-    const scanTarget = `${window.location.origin}/?qr=${encodeURIComponent(selectedToken.code)}`;
-    QRCode.toDataURL(scanTarget, {
+    const scanTarget = new URL(import.meta.env.BASE_URL, window.location.origin);
+    scanTarget.searchParams.set('qr', selectedToken.code);
+    QRCode.toDataURL(scanTarget.toString(), {
       width: 280,
       margin: 2,
       color: {
