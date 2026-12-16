@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   Check,
   Clock,
   Copy,
+  Menu,
   Printer,
   QrCode,
   RefreshCw,
@@ -30,6 +31,15 @@ interface VendorConsoleProps {
   onCardUpdated: () => Promise<void>;
 }
 
+const vendorSections = [
+  { id: 'vendor-overview', label: 'Overview' },
+  { id: 'vendor-approvals', label: 'Purchase approvals' },
+  { id: 'vendor-qr-management', label: 'QR management' },
+  { id: 'vendor-customers', label: 'Customer search & history' },
+  { id: 'vendor-vouchers', label: 'Reward vouchers' },
+  { id: 'vendor-activity', label: 'Recent activity' },
+];
+
 export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
   const [dashboard, setDashboard] = useState<VendorDashboardPayload | null>(null);
   const [selectedToken, setSelectedToken] = useState<QrTokenRecord | null>(null);
@@ -43,6 +53,34 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
   const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const mobileNavToggleRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileNavOpen(false);
+        mobileNavToggleRef.current?.focus();
+      }
+    };
+
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [mobileNavOpen]);
+
+  const navigateToSection = (sectionId: string) => {
+    const section = document.getElementById(sectionId);
+    section?.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? 'auto'
+        : 'smooth',
+      block: 'start',
+    });
+    setMobileNavOpen(false);
+    mobileNavToggleRef.current?.focus();
+  };
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -124,7 +162,11 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
 
   return (
     <div className="vendor-grid">
-      <section className="panel-card vendor-stats-card" aria-labelledby="vendor-stats-heading">
+      <section
+        id="vendor-overview"
+        className="panel-card vendor-stats-card"
+        aria-labelledby="vendor-stats-heading"
+      >
         <div className="vendor-header-row">
           <div>
             <h1 id="vendor-stats-heading" className="card-title">
@@ -134,16 +176,51 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
               Confirm purchases, manage vouchers, and review loyalty activity.
             </p>
           </div>
-          <button
-            type="button"
-            className="btn-secondary-cream"
-            disabled={loading}
-            onClick={() => void loadDashboard()}
-          >
-            <RefreshCw size={16} aria-hidden="true" />
-            {loading ? 'Refreshing...' : 'Refresh'}
-          </button>
+          <div className="vendor-header-actions">
+            <button
+              ref={mobileNavToggleRef}
+              type="button"
+              className="btn-secondary-cream vendor-mobile-menu-toggle"
+              aria-expanded={mobileNavOpen}
+              aria-controls="vendor-mobile-navigation"
+              onClick={() => setMobileNavOpen((isOpen) => !isOpen)}
+            >
+              {mobileNavOpen ? (
+                <X size={17} aria-hidden="true" />
+              ) : (
+                <Menu size={17} aria-hidden="true" />
+              )}
+              {mobileNavOpen ? 'Close menu' : 'Sections'}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary-cream"
+              disabled={loading}
+              onClick={() => void loadDashboard()}
+            >
+              <RefreshCw size={16} aria-hidden="true" />
+              {loading ? 'Refreshing...' : 'Refresh'}
+            </button>
+          </div>
         </div>
+
+        <nav
+          id="vendor-mobile-navigation"
+          className={`vendor-mobile-nav${mobileNavOpen ? ' is-open' : ''}`}
+          aria-label="Vendor dashboard sections"
+          aria-hidden={!mobileNavOpen}
+          inert={!mobileNavOpen}
+        >
+          {vendorSections.map((section) => (
+            <button
+              key={section.id}
+              type="button"
+              onClick={() => navigateToSection(section.id)}
+            >
+              {section.label}
+            </button>
+          ))}
+        </nav>
 
         {statusMsg && (
           <div className="alert-banner is-success" role="status">
@@ -169,7 +246,11 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
         )}
       </section>
 
-      <section className="panel-card" aria-labelledby="claim-requests-heading">
+      <section
+        id="vendor-approvals"
+        className="panel-card"
+        aria-labelledby="claim-requests-heading"
+      >
         <h2 id="claim-requests-heading" className="panel-title">
           <Clock size={18} aria-hidden="true" />
           Purchase Approval Queue
@@ -222,6 +303,7 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
       </section>
 
       <section
+        id="vendor-qr-management"
         className="panel-card qr-management-card"
         aria-labelledby="qr-gen-heading"
       >
@@ -323,7 +405,11 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
         )}
       </section>
 
-      <section className="panel-card" aria-labelledby="customer-search-heading">
+      <section
+        id="vendor-customers"
+        className="panel-card"
+        aria-labelledby="customer-search-heading"
+      >
         <h2 id="customer-search-heading" className="panel-title">
           <Search size={18} aria-hidden="true" />
           Customer Search &amp; History
@@ -392,7 +478,11 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
         )}
       </section>
 
-      <section className="panel-card" aria-labelledby="voucher-claim-heading">
+      <section
+        id="vendor-vouchers"
+        className="panel-card"
+        aria-labelledby="voucher-claim-heading"
+      >
         <h2 id="voucher-claim-heading" className="panel-title">
           <TicketCheck size={18} aria-hidden="true" />
           Verify &amp; Redeem Reward Voucher
@@ -446,7 +536,11 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
         )}
       </section>
 
-      <section className="panel-card" aria-labelledby="recent-activity-heading">
+      <section
+        id="vendor-activity"
+        className="panel-card"
+        aria-labelledby="recent-activity-heading"
+      >
         <h2 id="recent-activity-heading" className="panel-title">
           Recent Activity
         </h2>

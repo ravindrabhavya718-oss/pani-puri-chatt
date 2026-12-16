@@ -1357,12 +1357,19 @@ select {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
+  min-width: 0;
+}
+
+.vendor-grid > .panel-card {
+  min-width: 0;
+  scroll-margin-top: 24px;
 }
 
 .vendor-stats-card {
   grid-column: 1 / -1;
   display: grid;
   gap: 16px;
+  min-width: 0;
 }
 
 .vendor-header-row {
@@ -1371,6 +1378,33 @@ select {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
+}
+
+.vendor-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.vendor-mobile-menu-toggle,
+.vendor-mobile-nav,
+.vendor-mobile-nav.is-open {
+  display: none;
+}
+
+.vendor-mobile-nav button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-warm);
+  border-radius: 12px;
+  background: var(--bg-parchment);
+  color: var(--ink-tamarind);
+  font-weight: 700;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
 
 .vendor-kpi-grid {
@@ -1693,5 +1727,202 @@ select {
 
   .manual-input-row {
     flex-direction: column;
+  }
+
+  .vendor-mobile-menu-toggle {
+    display: inline-flex;
+  }
+
+  .vendor-mobile-nav.is-open {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid var(--border-warm);
+    border-radius: 16px;
+    background: var(--bg-warm-tint);
+  }
+
+  .vendor-grid .btn-primary-chaat,
+  .vendor-grid .btn-secondary-cream {
+    min-height: 44px;
+    white-space: normal;
+  }
+
+  .vendor-grid input,
+  .vendor-grid select {
+    min-height: 46px;
+  }
+}
+
+@media (max-width: 600px) {
+  .top-nav {
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .brand-group {
+    min-width: 0;
+    gap: 7px;
+  }
+
+  .brand-emblem {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+  }
+
+  .brand-name {
+    font-size: 1rem;
+  }
+
+  .brand-tag {
+    font-size: 0.68rem;
+  }
+
+  .env-badge {
+    flex-shrink: 0;
+    padding: 3px 7px;
+    font-size: 0.64rem;
+  }
+
+  .nav-actions {
+    width: 100%;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .nav-tab {
+    min-height: 44px;
+    padding: 8px 10px;
+    white-space: nowrap;
+  }
+
+  .user-chip {
+    min-width: 0;
+    flex: 1 1 auto;
+    gap: 6px;
+  }
+
+  .user-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .main-container,
+  .toast-wrap {
+    width: calc(100% - 20px);
+  }
+
+  .main-container {
+    padding-block: 16px 28px;
+  }
+
+  .vendor-grid {
+    gap: 12px;
+  }
+
+  .vendor-grid > .panel-card {
+    border-radius: 20px;
+    padding: 18px 16px;
+    scroll-margin-top: 20px;
+  }
+
+  .vendor-header-row {
+    align-items: flex-start;
+  }
+
+  .vendor-header-row > div:first-child {
+    min-width: 0;
+  }
+
+  .vendor-header-row .card-title {
+    font-size: clamp(1.35rem, 6vw, 1.65rem);
+    overflow-wrap: anywhere;
+  }
+
+  .vendor-header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .vendor-mobile-nav.is-open {
+    grid-template-columns: 1fr;
+  }
+
+  .vendor-kpi-grid {
+    gap: 8px;
+  }
+
+  .kpi-box {
+    min-width: 0;
+    padding: 10px;
+  }
+
+  .kpi-val {
+    font-size: clamp(1.2rem, 6vw, 1.5rem);
+    overflow-wrap: anywhere;
+  }
+
+  .kpi-label,
+  .customer-search-result,
+  .voucher-desc,
+  .ledger-note,
+  .ledger-time,
+  .expiry-row > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .expiry-row,
+  .voucher-item {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .vendor-request-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .vendor-request-actions > button {
+    padding-inline: 10px;
+  }
+
+  .manual-input-row > button {
+    width: 100%;
+  }
+
+  .qr-placard {
+    min-width: 0;
+    padding: 12px;
+  }
+
+  .qr-placard-title {
+    font-size: 1.3rem;
+  }
+
+  .qr-placard-img {
+    width: min(240px, 100%);
+    height: auto;
+    aspect-ratio: 1;
+  }
+
+  .qr-placard-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .qr-placard-actions > a,
+  .qr-placard-actions > button {
+    width: 100%;
+  }
+
+  .ledger-body {
+    min-width: 0;
   }
 }
