@@ -48,5 +48,5 @@ npm run dev
 4. Build & serve via Docker/Nginx for self-hosting:
    ```bash
    docker build --build-arg VITE_SUPABASE_URL=https://your-supabase-host --build-arg VITE_SUPABASE_ANON_KEY=your-key -t chatori-loyalty .
-   docker run -p 8080:80 chatori-loyalty
+   docker run -p 8080:80 chatori-loyaltyy
    ```
