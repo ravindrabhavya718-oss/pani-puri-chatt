@@ -1,6 +1,26 @@
-# Chatori Gali — Self-Hosted QR Loyalty Stamp System
+# Chatori Gali — QR Loyalty Stamp System
 
-A complete, self-hosted QR-based digital loyalty stamp system for a local **Pani Puri & Chaat** stall, built with **React + Vite**, **Supabase** (PostgreSQL, Row-Level Security, Google OAuth, PL/pgSQL RPCs, `pg_cron` + Edge Function), and a **3-act Studio Ghibli-style intro animation**.
+A QR-based digital loyalty stamp system for a local **Pani Puri & Chaat** stall, built with **React + Vite** and **Supabase** (PostgreSQL, Row-Level Security, Google OAuth, PL/pgSQL RPCs, `pg_cron` + Edge Function). The frontend is hosted on free GitHub Pages; Supabase provides the live database and authentication.
+
+## Live Site
+
+The app is hosted at <https://ravindrabhavya718-oss.github.io/pani-puri-chatt/>.
+
+GitHub Pages builds the production frontend through `.github/workflows/deploy.yml`. The production build requires `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to be configured as GitHub Actions repository secrets. Without them the app cannot connect to the live Supabase backend, so the workflow intentionally stops rather than publishing a demo build.
+
+To enable the live backend:
+
+1. In GitHub, open **Settings → Secrets and variables → Actions → New repository secret** and add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from your Supabase project's API settings. Optionally add the `VITE_STALL_NAME` repository variable.
+2. Apply the database migrations to the production Supabase project:
+   ```bash
+   npx supabase link --project-ref your-project-ref
+   npx supabase db push
+   ```
+3. In Supabase **Authentication → URL Configuration**, set the Site URL to the live site above and add it to the redirect URL allowlist.
+4. Configure Google as an auth provider in Supabase. Keep the Google client secret in Supabase; never put it in the frontend or GitHub Pages build.
+5. Push to `main` or run **Actions → Deploy to GitHub Pages → Run workflow**. The site switches to live Supabase mode after that deployment completes.
+
+Keep `.env.local` private and untracked. The `.env.example` file contains placeholders only.
 
 ## Features Implemented
 
@@ -48,5 +68,5 @@ npm run dev
 4. Build & serve via Docker/Nginx for self-hosting:
    ```bash
    docker build --build-arg VITE_SUPABASE_URL=https://your-supabase-host --build-arg VITE_SUPABASE_ANON_KEY=your-key -t chatori-loyalty .
-   docker run -p 8080:80 chatori-loyaltyy
+   docker run -p 8080:80 chatori-loyalty
    ```
