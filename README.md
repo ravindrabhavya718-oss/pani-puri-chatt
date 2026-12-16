@@ -41,7 +41,7 @@ Keep `.env.local` private and untracked. The `.env.example` file contains placeh
 
 4. **Self-Hosted Vendor & QR Console**
    - Unlocked with the stall PIN (`1947` by default, stored salted with `pgcrypto` in `stall_settings.vendor_pin_hash`).
-   - Generates printable/downloadable QR placards (`static_counter`, `daily_rotating`, and `single_use`) encoding `https://your-domain/?qr=CODE`.
+   - Generates one reusable, printable permanent counter QR placard with the deployed app path embedded; each customer can claim a stamp once every 6 hours.
    - Includes one-click test buttons to seed an 11-day-old stamp (immediate deduction) or 9-day-old stamp (urgency warning).
 
 ---

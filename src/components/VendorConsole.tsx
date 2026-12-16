@@ -4,7 +4,6 @@ import {
   Check,
   Clock,
   KeyRound,
-  Plus,
   QrCode,
   RefreshCw,
   ShieldCheck,
@@ -39,11 +38,10 @@ export function VendorConsole({
 
   const [dashboard, setDashboard] = useState<VendorDashboardPayload | null>(null);
   const [loading, setLoading] = useState(false);
+  const [creatingCounterQr, setCreatingCounterQr] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
-  const [label, setLabel] = useState('Customer Plate Order');
-  const [tokenType, setTokenType] = useState<'single_use' | 'daily_rotating' | 'static_counter'>('single_use');
   const [selectedToken, setSelectedToken] = useState<QrTokenRecord | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [voucherInput, setVoucherInput] = useState('');
@@ -54,8 +52,13 @@ export function VendorConsole({
     try {
       const data = await fetchVendorDashboard();
       setDashboard(data);
-      if (data.qr_tokens.length > 0 && !selectedToken) {
-        setSelectedToken(data.qr_tokens[0]);
+      const permanentCounter = data.qr_tokens.find(
+        (token) => token.token_type === 'static_counter' && token.is_active,
+      );
+      if (permanentCounter) {
+        setSelectedToken(permanentCounter);
+      } else {
+        setSelectedToken(null);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load vendor console.');
@@ -101,8 +104,8 @@ export function VendorConsole({
         </h1>
         <p className="card-subtitle">
           Enter the stall vendor PIN (default self-hosted PIN: <code>1947</code>) to
-          generate counter &amp; single-use QR codes, redeem customer vouchers, and run
-          rolling 10-day expiration sweeps.
+          manage the permanent counter QR, redeem customer vouchers, and run rolling
+          10-day expiration sweeps.
         </p>
 
         <form
@@ -252,55 +255,56 @@ export function VendorConsole({
       <section className="panel-card" aria-labelledby="qr-gen-heading">
         <h2 id="qr-gen-heading" className="panel-title">
           <QrCode size={18} aria-hidden="true" />
-          Generate Stall QR Codes
+          Permanent Counter QR
         </h2>
+        <p className="empty-copy">
+          Reuse this counter QR for every visit. Each customer can claim one stamp every
+          6 hours.
+        </p>
 
         <form
           className="qr-gen-form"
           onSubmit={async (e) => {
             e.preventDefault();
             setError(null);
+            setCreatingCounterQr(true);
             try {
-              const created = await createVendorQrToken(label, tokenType, 30);
-              setSelectedToken(created);
-              setStatusMsg(`Created QR "${created.code}" (${created.token_type}).`);
-              await loadDashboard();
+              const existingCounter = dashboard?.qr_tokens.find(
+                (token) => token.token_type === 'static_counter' && token.is_active,
+              );
+              if (existingCounter) {
+                setSelectedToken(existingCounter);
+                setStatusMsg('Showing the existing permanent counter QR.');
+              } else {
+                const created = await createVendorQrToken(
+                  'Main Pani Puri Counter QR',
+                  'static_counter',
+                );
+                setSelectedToken(created);
+                setStatusMsg(`Created permanent counter QR "${created.code}".`);
+                await loadDashboard();
+              }
             } catch (err) {
               setError(err instanceof Error ? err.message : 'Failed to create QR.');
+            } finally {
+              setCreatingCounterQr(false);
             }
           }}
         >
-          <label htmlFor="qr-label-input" className="input-label">
-            Placard / Order Label
-          </label>
-          <input
-            id="qr-label-input"
-            type="text"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            required
-          />
-
-          <label htmlFor="qr-type-select" className="input-label">
-            QR Mode
-          </label>
-          <select
-            id="qr-type-select"
-            value={tokenType}
-            onChange={(e) =>
-              setTokenType(
-                e.target.value as 'single_use' | 'daily_rotating' | 'static_counter',
-              )
-            }
+          <button
+            type="submit"
+            className="btn-primary-chaat"
+            disabled={creatingCounterQr}
           >
-            <option value="single_use">Single-Use Order QR (30m expiry)</option>
-            <option value="daily_rotating">Daily Rotating Counter QR (24h)</option>
-            <option value="static_counter">Permanent Counter QR (6h cooldown)</option>
-          </select>
-
-          <button type="submit" className="btn-primary-chaat">
-            <Plus size={17} aria-hidden="true" />
-            Create Scannable QR
+            <QrCode size={17} aria-hidden="true" />
+            {creatingCounterQr
+              ? 'Preparing Counter QR...'
+              : dashboard?.qr_tokens.some(
+                    (token) =>
+                      token.token_type === 'static_counter' && token.is_active,
+                  )
+                ? 'Show Permanent Counter QR'
+                : 'Create Permanent Counter QR'}
           </button>
         </form>
 
@@ -337,25 +341,28 @@ export function VendorConsole({
           </div>
         )}
 
-        {dashboard && dashboard.qr_tokens.length > 0 && (
+        {dashboard?.qr_tokens.some((token) => token.token_type === 'static_counter') && (
           <ul className="token-list">
-            {dashboard.qr_tokens.slice(0, 6).map((tok) => (
-              <li key={tok.id}>
-                <button
-                  type="button"
-                  className={`token-row ${selectedToken?.id === tok.id ? 'is-selected' : ''}`}
-                  onClick={() => setSelectedToken(tok)}
-                >
-                  <div>
-                    <strong>{tok.code}</strong>
-                    <span>{tok.label}</span>
-                  </div>
-                  <span className={`token-badge ${tok.is_active ? 'is-on' : 'is-off'}`}>
-                    {tok.is_active ? `${tok.uses_count} scans` : 'Used/Off'}
-                  </span>
-                </button>
-              </li>
-            ))}
+            {dashboard.qr_tokens
+              .filter((token) => token.token_type === 'static_counter')
+              .slice(0, 1)
+              .map((tok) => (
+                <li key={tok.id}>
+                  <button
+                    type="button"
+                    className={`token-row ${selectedToken?.id === tok.id ? 'is-selected' : ''}`}
+                    onClick={() => setSelectedToken(tok)}
+                  >
+                    <div>
+                      <strong>{tok.code}</strong>
+                      <span>{tok.label}</span>
+                    </div>
+                    <span className={`token-badge ${tok.is_active ? 'is-on' : 'is-off'}`}>
+                      {tok.is_active ? `${tok.uses_count} scans` : 'Used/Off'}
+                    </span>
+                  </button>
+                </li>
+              ))}
           </ul>
         )}
       </section>
