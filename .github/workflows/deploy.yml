@@ -18,7 +18,7 @@ jobs:
     env:
       VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
       VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-      VITE_STALL_NAME: ${{ vars.VITE_STALL_NAME }}
+      VITE_STALL_NAME: Chatori Gali - Pani Puri & Chaat
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
