@@ -294,7 +294,7 @@ export function VendorConsole({
           <button
             type="submit"
             className="btn-primary-chaat"
-            disabled={creatingCounterQr}
+            disabled={loading || creatingCounterQr || !dashboard}
           >
             <QrCode size={17} aria-hidden="true" />
             {creatingCounterQr
