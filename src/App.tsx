@@ -16,12 +16,15 @@ import { QrScannerDialog } from './components/QrScannerDialog';
 import { VendorConsole } from './components/VendorConsole';
 import {
   consumePendingQrCode,
+  clearPendingProfileName,
   extractQrCodeFromScanInput,
   fetchLoyaltyCard,
   getAuthSession,
+  readPendingProfileName,
   requestStampClaim,
   resetDemoEnvironment,
   savePendingQrCode,
+  savePendingProfileName,
   saveProfileName,
   signInWithGoogle,
   signOutUser,
@@ -49,6 +52,7 @@ function LoyaltyApp() {
   const [savingName, setSavingName] = useState(false);
   const [card, setCard] = useState<LoyaltyCardPayload | null>(null);
   const [pendingQr, setPendingQr] = useState<string | null>(null);
+  const [registrationName, setRegistrationName] = useState('');
   const [scannerOpen, setScannerOpen] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [showGhibliIntro, setShowGhibliIntro] = useState(false);
@@ -56,6 +60,10 @@ function LoyaltyApp() {
   const [justStampedId, setJustStampedId] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const knownStampIds = useRef<Set<string> | null>(null);
+  const authenticatedCardLoadRef = useRef<Promise<LoyaltyCardPayload> | null>(null);
+  const initialQueryParamsRef = useRef(
+    new URLSearchParams(window.location.search),
+  );
   const isVendorRoute = location.pathname === '/vendor';
   const canAccessVendor =
     card?.profile?.role === 'vendor' || card?.profile?.role === 'admin';
@@ -76,6 +84,40 @@ function LoyaltyApp() {
     knownStampIds.current = new Set(payload.active_stamps.map((stamp) => stamp.id));
     setCard(payload);
     return payload;
+  }, []);
+
+  const loadAuthenticatedCard = useCallback(async () => {
+    if (authenticatedCardLoadRef.current) {
+      return authenticatedCardLoadRef.current;
+    }
+
+    const request = (async () => {
+      let payload = await loadCard();
+      const enteredName = readPendingProfileName();
+      if (payload.profile?.full_name?.trim()) {
+        clearPendingProfileName();
+        return payload;
+      }
+      if (!enteredName) return payload;
+
+      await saveProfileName(enteredName);
+      payload = await loadCard();
+      clearPendingProfileName();
+      return payload;
+    })();
+    authenticatedCardLoadRef.current = request;
+
+    try {
+      return await request;
+    } finally {
+      if (authenticatedCardLoadRef.current === request) {
+        authenticatedCardLoadRef.current = null;
+      }
+    }
+  }, [loadCard]);
+
+  const handleIntroComplete = useCallback(() => {
+    setShowGhibliIntro(false);
   }, []);
 
   const processQrScan = useCallback(
@@ -139,9 +181,10 @@ function LoyaltyApp() {
   }, [location.state, navigate]);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
+    const params = initialQueryParamsRef.current;
     const urlQr = params.get('qr');
     const returnToVendor = params.get('next') === 'vendor';
+    const isOAuthCallback = params.has('code');
     if (urlQr) {
       savePendingQrCode(urlQr);
       setPendingQr(urlQr);
@@ -157,12 +200,16 @@ function LoyaltyApp() {
     let active = true;
     const bootstrap = async () => {
       try {
+        const savedRegistrationName = readPendingProfileName();
+        if (savedRegistrationName) setRegistrationName(savedRegistrationName);
         const session = await getAuthSession();
         if (session && active) {
           setSignedIn(true);
-          await loadCard();
+          await loadAuthenticatedCard();
           const storedQr = consumePendingQrCode();
           if (storedQr) await processQrScan(storedQr);
+        } else if (active && urlQr && !isOAuthCallback) {
+          setShowGhibliIntro(true);
         }
       } catch (err) {
         if (active) {
@@ -170,6 +217,7 @@ function LoyaltyApp() {
             kind: 'error',
             text: err instanceof Error ? err.message : 'Failed to initialize session.',
           });
+          if (urlQr && !isOAuthCallback) setShowGhibliIntro(true);
         }
       } finally {
         if (active) setInitializing(false);
@@ -197,7 +245,7 @@ function LoyaltyApp() {
       setSignedIn(true);
       void (async () => {
         try {
-          await loadCard();
+          await loadAuthenticatedCard();
           const storedQr = consumePendingQrCode();
           if (storedQr) await processQrScan(storedQr);
         } catch (err) {
@@ -213,7 +261,7 @@ function LoyaltyApp() {
       active = false;
       subscription.unsubscribe();
     };
-  }, [loadCard, processQrScan]);
+  }, [loadAuthenticatedCard, processQrScan]);
 
   useEffect(() => {
     if (!signedIn || !card || location.pathname !== '/') return;
@@ -248,6 +296,7 @@ function LoyaltyApp() {
     setSigningIn(true);
     setToast(null);
     try {
+      savePendingProfileName(pendingQr ? registrationName : '');
       await signInWithGoogle(pendingQr, vendorLoginIntent);
       if (!isSupabaseConfigured) {
         setSignedIn(true);
@@ -267,6 +316,7 @@ function LoyaltyApp() {
     try {
       await signOutUser();
       knownStampIds.current = null;
+      clearPendingProfileName();
       setSignedIn(false);
       setCard(null);
       setPendingQr(null);
@@ -285,6 +335,7 @@ function LoyaltyApp() {
     try {
       await saveProfileName(fullName);
       await loadCard();
+      clearPendingProfileName();
       setToast({ kind: 'success', text: 'Your customer profile has been saved.' });
       const storedQr = consumePendingQrCode();
       if (storedQr) await processQrScan(storedQr);
@@ -317,9 +368,22 @@ function LoyaltyApp() {
 
   if (initializing) {
     return (
-      <div className="loading-screen" role="status">
-        <span className="loading-puri-dot" aria-hidden="true" />
-        <p>Preparing your Chatori Gali loyalty card...</p>
+      <div className="app-shell">
+        <GhibliIntroOverlay
+          visible={showGhibliIntro}
+          scannedCode={null}
+          onComplete={handleIntroComplete}
+        />
+        <div
+          className="app-content"
+          aria-hidden={showGhibliIntro}
+          inert={showGhibliIntro}
+        >
+          <div className="loading-screen" role="status">
+            <span className="loading-puri-dot" aria-hidden="true" />
+            <p>Preparing your Chatori Gali loyalty card...</p>
+          </div>
+        </div>
       </div>
     );
   }
@@ -329,9 +393,14 @@ function LoyaltyApp() {
       <GhibliIntroOverlay
         visible={showGhibliIntro}
         scannedCode={introQrLabel}
-        onComplete={() => setShowGhibliIntro(false)}
+        onComplete={handleIntroComplete}
       />
 
+      <div
+        className="app-content"
+        aria-hidden={showGhibliIntro}
+        inert={showGhibliIntro}
+      >
       <header className="top-nav">
         <div className="brand-group">
           <span className="brand-emblem" aria-hidden="true">
@@ -426,8 +495,11 @@ function LoyaltyApp() {
                 isSupabaseLive={isSupabaseConfigured}
                 signingIn={signingIn}
                 vendorLogin={vendorLoginIntent}
+                welcomeIntroVisible={showGhibliIntro}
+                registrationName={registrationName}
                 onGoogleSignIn={() => void handleGoogleSignIn()}
                 onVendorAccess={handleVendorAccess}
+                onRegistrationNameChange={setRegistrationName}
                 onPreviewAnimation={() => {
                   setIntroQrLabel(null);
                   setShowGhibliIntro(true);
@@ -488,6 +560,7 @@ function LoyaltyApp() {
           <strong>10 days</strong> · Purchase approval required
         </p>
       </footer>
+      </div>
     </div>
   );
 }

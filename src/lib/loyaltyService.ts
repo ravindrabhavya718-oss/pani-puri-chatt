@@ -24,6 +24,7 @@ export const PERMANENT_CUSTOMER_ENTRY_URL =
   'https://ravindrabhavya718-oss.github.io/pani-puri-chatt/?qr=CHATORI-COUNTER-01';
 
 const PENDING_QR_STORAGE_KEY = 'chatori_pending_qr';
+const PENDING_PROFILE_NAME_STORAGE_KEY = 'chatori_pending_profile_name';
 const DEMO_STATE_STORAGE_KEY = 'chatori_demo_loyalty_state_v1';
 
 interface DemoStoreState {
@@ -250,6 +251,24 @@ export function consumePendingQrCode(): string | null {
     localStorage.removeItem(PENDING_QR_STORAGE_KEY);
   }
   return value;
+}
+
+export function savePendingProfileName(fullName: string): void {
+  const cleanName = fullName.trim();
+  if (cleanName) {
+    sessionStorage.setItem(PENDING_PROFILE_NAME_STORAGE_KEY, cleanName);
+  } else {
+    sessionStorage.removeItem(PENDING_PROFILE_NAME_STORAGE_KEY);
+  }
+}
+
+export function readPendingProfileName(): string | null {
+  const fullName = sessionStorage.getItem(PENDING_PROFILE_NAME_STORAGE_KEY);
+  return fullName?.trim() || null;
+}
+
+export function clearPendingProfileName(): void {
+  sessionStorage.removeItem(PENDING_PROFILE_NAME_STORAGE_KEY);
 }
 
 export function extractQrCodeFromScanInput(rawInput: string): string {

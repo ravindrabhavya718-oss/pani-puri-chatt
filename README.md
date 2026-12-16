@@ -12,6 +12,12 @@ Mobile-first QR loyalty app for Chatori Gali Pani Puri & Chaat. The existing Rea
 
 The QR only starts a purchase request. A vendor must confirm the purchase before a stamp is issued.
 
+## Customer Welcome and Registration
+
+Opening the unchanged permanent QR starts three sequential illustrated scenes with animated camera motion, crossfades, captions, and a **Skip Intro** control. After the final welcome scene, the customer entry screen collects a first-time customer's name and offers Google sign-in. No background music is used.
+
+The entered name is held in the browser session only until Google authentication completes. The authenticated customer's existing profile is loaded first; the name is saved only when that profile has no name. Returning customers keep their existing profile and loyalty card, and an already signed-in customer scanning the QR goes directly to their card.
+
 ## Vendor Dashboard and Customer QR
 
 The protected dashboard route is `/#/vendor`:

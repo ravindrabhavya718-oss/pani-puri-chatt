@@ -56,6 +56,12 @@ select {
   flex-direction: column;
 }
 
+.app-content {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
 /* Loading Screen */
 .loading-screen {
   min-height: 100dvh;
@@ -950,17 +956,42 @@ button:disabled {
   opacity: 1;
 }
 
+.ghibli-scene-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 28px;
+  background:
+    radial-gradient(circle at 75% 22%, rgba(255, 207, 103, 0.38), transparent 25%),
+    linear-gradient(135deg, #553516, #a6632b 52%, #183f36);
+  color: #fff9ef;
+  text-align: center;
+}
+
+.ghibli-scene-fallback p {
+  max-width: 34ch;
+  margin: 0;
+  font-weight: 700;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .ghibli-scene-img.is-active.ghibli-pan-left {
+  .ghibli-scene-img.is-active.ghibli-pan-left,
+  .ghibli-scene-fallback.ghibli-pan-left {
     animation: ghibliPanLeft 3.4s ease-out forwards;
   }
-  .ghibli-scene-img.is-active.ghibli-zoom-in {
+  .ghibli-scene-img.is-active.ghibli-zoom-in,
+  .ghibli-scene-fallback.ghibli-zoom-in {
     animation: ghibliZoomIn 3.4s ease-out forwards;
   }
-  .ghibli-scene-img.is-active.ghibli-pan-right {
+  .ghibli-scene-img.is-active.ghibli-pan-right,
+  .ghibli-scene-fallback.ghibli-pan-right {
     animation: ghibliPanRight 3.4s ease-out forwards;
   }
-  .ghibli-scene-img.is-paused {
+  .ghibli-scene-img.is-paused,
+  .ghibli-scene-fallback.is-paused {
     animation-play-state: paused;
   }
 }
@@ -1092,6 +1123,23 @@ button:disabled {
   color: #fff9ef;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .ghibli-caption-box {
+    animation: ghibliCaptionReveal 0.6s ease-out both;
+  }
+}
+
+@keyframes ghibliCaptionReveal {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .ghibli-eyebrow {
   margin: 0 0 4px;
   font-size: 0.78rem;
@@ -1121,13 +1169,13 @@ button:disabled {
 }
 
 .ghibli-step-pill {
+  display: block;
   height: 6px;
   padding: 0;
   border: none;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.25);
   overflow: hidden;
-  cursor: pointer;
 }
 
 .ghibli-step-fill {
@@ -1350,6 +1398,26 @@ select {
   border-radius: 12px;
   background: var(--bg-parchment);
   color: var(--ink-tamarind);
+}
+
+.qr-registration-name {
+  display: grid;
+  gap: 8px;
+}
+
+.qr-registration-name input {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border-warm);
+  border-radius: 12px;
+  background: var(--bg-parchment);
+  color: var(--ink-tamarind);
+}
+
+.qr-registration-name small {
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+  line-height: 1.45;
 }
 
 .customer-profile-summary {

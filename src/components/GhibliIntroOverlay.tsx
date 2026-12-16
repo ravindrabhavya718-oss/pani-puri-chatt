@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, Sparkles, SkipForward } from 'lucide-react';
 
 interface Scene {
@@ -37,14 +37,14 @@ const SCENES: Scene[] = [
     image: `${import.meta.env.BASE_URL}assets/ghibli/scene-3-serve.jpg`,
     alt: 'Studio Ghibli illustration of the smiling host serving an appetizing plate of pani puri and dahi chaat',
     eyebrow: 'Scene 3 · Served With Love',
-    title: 'A Little Reward for You',
+    title: 'Welcome, Pani Puri Lover!',
     subtitle:
-      'Freshly plated across the counter, with every visit adding a little joy to your puri passport.',
+      'There is always a warm welcome waiting at Chatori Gali. Your personal puri passport is ready.',
     motionClass: 'ghibli-pan-right',
   },
 ];
 
-const SCENE_DURATION_MS = 2600;
+const SCENE_DURATION_MS = 3400;
 
 interface GhibliIntroOverlayProps {
   visible: boolean;
@@ -60,14 +60,18 @@ export function GhibliIntroOverlay({
   const [sceneIndex, setSceneIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [exiting, setExiting] = useState(false);
+  const [failedSceneIds, setFailedSceneIds] = useState<Set<number>>(() => new Set());
+  const skipButtonRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!visible) {
       setSceneIndex(0);
       setPaused(false);
       setExiting(false);
+      setFailedSceneIds(new Set());
       return;
     }
+    skipButtonRef.current?.focus();
   }, [visible]);
 
   useEffect(() => {
@@ -96,7 +100,9 @@ export function GhibliIntroOverlay({
   return (
     <section
       className={`ghibli-overlay ${exiting ? 'is-exiting' : ''}`}
-      aria-label="Stall Preparation Intro Animation"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Three-scene Chatori Gali welcome animation"
       aria-live="polite"
     >
       <div className="ghibli-backdrop-glow" aria-hidden="true" />
@@ -111,6 +117,10 @@ export function GhibliIntroOverlay({
               width={1200}
               height={900}
               fetchPriority={idx === 0 ? 'high' : 'auto'}
+              aria-hidden={idx !== sceneIndex}
+              onError={() =>
+                setFailedSceneIds((failed) => new Set(failed).add(scene.id))
+              }
               className={[
                 'ghibli-scene-img',
                 scene.motionClass,
@@ -122,7 +132,22 @@ export function GhibliIntroOverlay({
             />
           ))}
 
-          {/* Atmospheric lantern fireflies & gentle steam */}
+          {failedSceneIds.has(currentScene.id) && (
+            <div
+              className={[
+                'ghibli-scene-fallback',
+                currentScene.motionClass,
+                paused ? 'is-paused' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              role="status"
+            >
+              <Sparkles size={36} aria-hidden="true" />
+              <p>One illustration could not load; the welcome story will continue.</p>
+            </div>
+          )}
+
           <div className="ghibli-particles" aria-hidden="true">
             <span className="firefly f1" />
             <span className="firefly f2" />
@@ -145,6 +170,7 @@ export function GhibliIntroOverlay({
               <button
                 type="button"
                 className="ghibli-ctrl-btn"
+                aria-label={paused ? 'Resume welcome animation' : 'Pause welcome animation'}
                 onClick={() => setPaused((p) => !p)}
               >
                 {paused ? (
@@ -162,35 +188,36 @@ export function GhibliIntroOverlay({
               <button
                 type="button"
                 className="ghibli-ctrl-btn is-primary"
+                ref={skipButtonRef}
+                disabled={exiting}
                 onClick={handleRevealNow}
               >
-                Reveal Card
+                Skip Intro
                 <SkipForward size={15} aria-hidden="true" />
               </button>
             </div>
           </div>
 
-          <div className="ghibli-caption-box">
+          <div className="ghibli-caption-box" key={currentScene.id}>
             <p className="ghibli-eyebrow">{currentScene.eyebrow}</p>
-            <h2 className="ghibli-title">{currentScene.title}</h2>
+            <h2 id="ghibli-scene-title" className="ghibli-title">
+              {currentScene.title}
+            </h2>
             <p className="ghibli-subtitle">{currentScene.subtitle}</p>
 
-            <div className="ghibli-progress-row" role="tablist" aria-label="Intro scenes">
+            <div className="ghibli-progress-row" role="group" aria-label="Welcome story progress">
               {SCENES.map((scene, idx) => (
-                <button
+                <span
                   key={scene.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={idx === sceneIndex}
-                  aria-label={`Jump to ${scene.eyebrow}`}
+                  aria-current={idx === sceneIndex ? 'step' : undefined}
+                  aria-label={scene.eyebrow}
                   className={`ghibli-step-pill ${idx === sceneIndex ? 'is-current' : ''} ${idx < sceneIndex ? 'is-done' : ''}`}
-                  onClick={() => setSceneIndex(idx)}
                 >
                   <span
                     className={`ghibli-step-fill ${paused ? 'is-paused' : ''}`}
                     style={{ animationDuration: `${SCENE_DURATION_MS}ms` }}
                   />
-                </button>
+                </span>
               ))}
             </div>
           </div>

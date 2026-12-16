@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Clock, QrCode, Sparkles, Store } from 'lucide-react';
 
 interface GoogleSignInGateProps {
@@ -5,8 +6,11 @@ interface GoogleSignInGateProps {
   isSupabaseLive: boolean;
   signingIn: boolean;
   vendorLogin: boolean;
+  welcomeIntroVisible: boolean;
+  registrationName: string;
   onGoogleSignIn: () => void;
   onVendorAccess: () => void;
+  onRegistrationNameChange: (name: string) => void;
   onPreviewAnimation: () => void;
 }
 
@@ -15,10 +19,21 @@ export function GoogleSignInGate({
   isSupabaseLive,
   signingIn,
   vendorLogin,
+  welcomeIntroVisible,
+  registrationName,
   onGoogleSignIn,
   onVendorAccess,
+  onRegistrationNameChange,
   onPreviewAnimation,
 }: GoogleSignInGateProps) {
+  const registrationNameInput = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (pendingQr && !welcomeIntroVisible) {
+      registrationNameInput.current?.focus();
+    }
+  }, [pendingQr, welcomeIntroVisible]);
+
   return (
     <main className="auth-shell">
       <article className="auth-card">
@@ -72,6 +87,28 @@ export function GoogleSignInGate({
             The stall team confirms each purchase. Collect <strong>five active stamps</strong>{' '}
             for a complimentary plate; each stamp is valid for <strong>10 days</strong>.
           </p>
+
+          {pendingQr && (
+            <div className="qr-registration-name">
+              <label htmlFor="registration-name" className="input-label">
+                Full name
+              </label>
+              <input
+                id="registration-name"
+                ref={registrationNameInput}
+                type="text"
+                value={registrationName}
+                onChange={(event) => onRegistrationNameChange(event.target.value)}
+                maxLength={80}
+                autoComplete="name"
+                placeholder="Enter your name for your loyalty card"
+              />
+              <small>
+                New here? Add your name before continuing. Returning customers can leave
+                this blank and their existing card will open.
+              </small>
+            </div>
+          )}
 
           <ul className="auth-perks">
             <li>
