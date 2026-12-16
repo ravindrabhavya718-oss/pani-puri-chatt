@@ -14,6 +14,7 @@ import { GoogleSignInGate } from './components/GoogleSignInGate';
 import { LoyaltyCard } from './components/LoyaltyCard';
 import { QrScannerDialog } from './components/QrScannerDialog';
 import { VendorConsole } from './components/VendorConsole';
+import { shouldShowCustomerQrIntro } from './lib/customerEntry';
 import {
   consumePendingQrCode,
   clearPendingProfileName,
@@ -184,7 +185,10 @@ function LoyaltyApp() {
     const params = initialQueryParamsRef.current;
     const urlQr = params.get('qr');
     const returnToVendor = params.get('next') === 'vendor';
-    const isOAuthCallback = params.has('code');
+    if (shouldShowCustomerQrIntro(params)) {
+      setIntroQrLabel(null);
+      setShowGhibliIntro(true);
+    }
     if (urlQr) {
       savePendingQrCode(urlQr);
       setPendingQr(urlQr);
@@ -208,8 +212,6 @@ function LoyaltyApp() {
           await loadAuthenticatedCard();
           const storedQr = consumePendingQrCode();
           if (storedQr) await processQrScan(storedQr);
-        } else if (active && urlQr && !isOAuthCallback) {
-          setShowGhibliIntro(true);
         }
       } catch (err) {
         if (active) {
@@ -217,7 +219,6 @@ function LoyaltyApp() {
             kind: 'error',
             text: err instanceof Error ? err.message : 'Failed to initialize session.',
           });
-          if (urlQr && !isOAuthCallback) setShowGhibliIntro(true);
         }
       } finally {
         if (active) setInitializing(false);
