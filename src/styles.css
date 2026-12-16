@@ -1729,6 +1729,10 @@ select {
     flex-direction: column;
   }
 
+  .vendor-grid > .panel-card {
+    scroll-margin-top: 120px;
+  }
+
   .vendor-mobile-menu-toggle {
     display: inline-flex;
   }
@@ -1827,7 +1831,7 @@ select {
   .vendor-grid > .panel-card {
     border-radius: 20px;
     padding: 18px 16px;
-    scroll-margin-top: 20px;
+    scroll-margin-top: 120px;
   }
 
   .vendor-header-row {

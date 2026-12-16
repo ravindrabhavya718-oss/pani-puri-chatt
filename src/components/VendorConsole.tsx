@@ -71,15 +71,18 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
   }, [mobileNavOpen]);
 
   const navigateToSection = (sectionId: string) => {
-    const section = document.getElementById(sectionId);
-    section?.scrollIntoView({
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        ? 'auto'
-        : 'smooth',
-      block: 'start',
-    });
     setMobileNavOpen(false);
-    mobileNavToggleRef.current?.focus();
+    window.requestAnimationFrame(() => {
+      const section = document.getElementById(sectionId);
+      if (!section) return;
+      section.focus({ preventScroll: true });
+      section.scrollIntoView({
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? 'auto'
+          : 'smooth',
+        block: 'start',
+      });
+    });
   };
 
   const loadDashboard = useCallback(async () => {
@@ -166,6 +169,7 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
         id="vendor-overview"
         className="panel-card vendor-stats-card"
         aria-labelledby="vendor-stats-heading"
+        tabIndex={-1}
       >
         <div className="vendor-header-row">
           <div>
@@ -250,6 +254,7 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
         id="vendor-approvals"
         className="panel-card"
         aria-labelledby="claim-requests-heading"
+        tabIndex={-1}
       >
         <h2 id="claim-requests-heading" className="panel-title">
           <Clock size={18} aria-hidden="true" />
@@ -306,6 +311,7 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
         id="vendor-qr-management"
         className="panel-card qr-management-card"
         aria-labelledby="qr-gen-heading"
+        tabIndex={-1}
       >
         <h2 id="qr-gen-heading" className="panel-title">
           <QrCode size={18} aria-hidden="true" />
@@ -409,6 +415,7 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
         id="vendor-customers"
         className="panel-card"
         aria-labelledby="customer-search-heading"
+        tabIndex={-1}
       >
         <h2 id="customer-search-heading" className="panel-title">
           <Search size={18} aria-hidden="true" />
@@ -482,6 +489,7 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
         id="vendor-vouchers"
         className="panel-card"
         aria-labelledby="voucher-claim-heading"
+        tabIndex={-1}
       >
         <h2 id="voucher-claim-heading" className="panel-title">
           <TicketCheck size={18} aria-hidden="true" />
@@ -540,6 +548,7 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
         id="vendor-activity"
         className="panel-card"
         aria-labelledby="recent-activity-heading"
+        tabIndex={-1}
       >
         <h2 id="recent-activity-heading" className="panel-title">
           Recent Activity
