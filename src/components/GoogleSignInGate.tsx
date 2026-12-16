@@ -1,10 +1,12 @@
-import { Clock, QrCode, Sparkles } from 'lucide-react';
+import { Clock, QrCode, Sparkles, Store } from 'lucide-react';
 
 interface GoogleSignInGateProps {
   pendingQr: string | null;
   isSupabaseLive: boolean;
   signingIn: boolean;
+  vendorLogin: boolean;
   onGoogleSignIn: () => void;
+  onVendorAccess: () => void;
   onPreviewAnimation: () => void;
 }
 
@@ -12,7 +14,9 @@ export function GoogleSignInGate({
   pendingQr,
   isSupabaseLive,
   signingIn,
+  vendorLogin,
   onGoogleSignIn,
+  onVendorAccess,
   onPreviewAnimation,
 }: GoogleSignInGateProps) {
   return (
@@ -39,6 +43,16 @@ export function GoogleSignInGate({
         </div>
 
         <div className="auth-body-col">
+          {vendorLogin && (
+            <div className="alert-banner is-warning" role="status">
+              <Store size={18} aria-hidden="true" />
+              <div>
+                <strong>Vendor sign-in selected.</strong> Only accounts provisioned by a
+                Supabase administrator can open the dashboard.
+              </div>
+            </div>
+          )}
+
           {pendingQr && (
             <div className="alert-banner is-success" role="status">
               <QrCode size={18} aria-hidden="true" />
@@ -118,6 +132,22 @@ export function GoogleSignInGate({
             >
               Preview Ghibli Stall Intro
             </button>
+          </div>
+
+          <div className="vendor-entry-link">
+            <span>Stall owner or authorized staff?</span>
+            <button
+              type="button"
+              className="vendor-access-link"
+              onClick={onVendorAccess}
+            >
+              <Store size={16} aria-hidden="true" />
+              {vendorLogin ? 'Continue to vendor sign-in' : 'Vendor / Admin dashboard sign-in'}
+            </button>
+            <small>
+              Dashboard access is restricted to Google accounts with admin-managed
+              Supabase app metadata.
+            </small>
           </div>
 
           <p className="auth-mode-note">

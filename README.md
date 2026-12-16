@@ -10,6 +10,23 @@ Mobile-first QR loyalty app for Chatori Gali Pani Puri & Chaat. The existing Rea
 
 The QR only starts a purchase request. A vendor must confirm the purchase before a stamp is issued.
 
+## Vendor Dashboard and Customer QR
+
+The protected dashboard route is `/#/vendor`:
+
+<https://ravindrabhavya718-oss.github.io/pani-puri-chatt/#/vendor>
+
+To access it:
+
+1. Provision the vendor's Google account as described in **Supabase Setup** below.
+2. Sign out of any customer account.
+3. Open the public customer site and select **Vendor / Admin dashboard sign-in** below the Google sign-in button.
+4. Choose the provisioned Google account and continue. Authorized vendors are sent to the dashboard. Unprovisioned accounts stay on the customer page and cannot access vendor operations.
+
+An already-authorized vendor also has a **Vendor Dashboard** link in the signed-in navigation. Direct visits, refreshes, and unknown routes do not bypass the route guard; database RPCs independently enforce vendor authorization.
+
+The dashboard's **QR Code Management** section reuses the active permanent customer QR or offers **Generate Permanent Customer QR** if none exists. The generated QR always contains the customer entry URL (the GitHub Pages base URL plus `?qr=CODE`), never the `#/vendor` route. Use **Download QR PNG** to save an image, **Copy Customer URL** to copy the entry URL, or **Print QR Placard** to print a placard containing only the customer-facing QR.
+
 ## Loyalty Rules
 
 - Google sign-in creates or reuses one Supabase account. First-time customers save their name before using the card.
@@ -41,11 +58,15 @@ Customer card reads are scoped to the authenticated user. Direct table writes an
      npx supabase db push --remote
      ```
      Do not run the repair command on a fresh database or before confirming the baseline schema is present.
-6. Promote the actual stall-owner account in Supabase **Authentication → Users → select the owner → Edit app metadata** by setting:
+6. Securely provision the first trusted administrator from Supabase **Authentication → Users → select the administrator account → Edit app metadata** by setting:
+   ```json
+   {"role":"admin"}
+   ```
+   Promote the actual stall-owner account the same way, using:
    ```json
    {"role":"vendor"}
    ```
-   Use `{"role":"admin"}` only for a trusted administrator. Do not set `role` in user metadata, and do not use a shared PIN. Have the user sign out and back in to refresh the trusted app-metadata claim.
+   Only a Supabase administrator can edit `app_metadata`; never set `role` in user metadata, add a public PIN, or expose a service-role key. Have the user sign out and back in to refresh the trusted app-metadata claim. Assign the `admin` role only to a trusted administrator.
 7. Push to `main` or run **Actions → Deploy to GitHub Pages → Run workflow**.
 
 The existing production database has been inspected previously and its baseline schema was found without recorded migration-history rows. Re-check the current project before any production migration operation; database changes preserve customer rows, while the security migration resets legacy profile roles to `customer` until trusted app-metadata vendor roles are assigned.

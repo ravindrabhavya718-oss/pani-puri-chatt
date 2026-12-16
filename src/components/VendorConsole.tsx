@@ -3,6 +3,8 @@ import QRCode from 'qrcode';
 import {
   Check,
   Clock,
+  Copy,
+  Printer,
   QrCode,
   RefreshCw,
   Search,
@@ -11,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   approveStampClaim,
+  buildCustomerEntryUrl,
   claimCustomerVoucher,
   createVendorQrToken,
   fetchVendorDashboard,
@@ -31,6 +34,7 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
   const [dashboard, setDashboard] = useState<VendorDashboardPayload | null>(null);
   const [selectedToken, setSelectedToken] = useState<QrTokenRecord | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState('');
+  const [customerEntryUrl, setCustomerEntryUrl] = useState('');
   const [voucherInput, setVoucherInput] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [customers, setCustomers] = useState<VendorCustomerSearchResult[]>([]);
@@ -68,12 +72,17 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
   useEffect(() => {
     if (!selectedToken) {
       setQrDataUrl('');
+      setCustomerEntryUrl('');
       return;
     }
 
-    const scanTarget = new URL(import.meta.env.BASE_URL, window.location.origin);
-    scanTarget.searchParams.set('qr', selectedToken.code);
-    QRCode.toDataURL(scanTarget.toString(), {
+    const entryUrl = buildCustomerEntryUrl(
+      import.meta.env.BASE_URL,
+      window.location.origin,
+      selectedToken.code,
+    );
+    setCustomerEntryUrl(entryUrl);
+    QRCode.toDataURL(entryUrl, {
       width: 280,
       margin: 2,
       color: { dark: '#3b1c0a', light: '#fffaf0' },
@@ -214,14 +223,17 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
         )}
       </section>
 
-      <section className="panel-card" aria-labelledby="qr-gen-heading">
+      <section
+        className="panel-card qr-management-card"
+        aria-labelledby="qr-gen-heading"
+      >
         <h2 id="qr-gen-heading" className="panel-title">
           <QrCode size={18} aria-hidden="true" />
-          Permanent Customer Entry QR
+          QR Code Management
         </h2>
         <p className="empty-copy">
-          This QR opens the customer entry page. Scanning it never issues a stamp by
-          itself; each purchase still needs your approval.
+          Generate or reuse the permanent customer QR. It always opens the public
+          customer welcome page; it never links to this dashboard.
         </p>
         {dashboard?.qr_tokens.some(
           (token) => token.token_type === 'static_counter' && token.is_active,
@@ -236,7 +248,7 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
               setSelectedToken(token ?? null);
             }}
           >
-            Show Permanent Counter QR
+            Show Permanent Customer QR
           </button>
         ) : (
           <button
@@ -262,12 +274,16 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
             }}
           >
             <QrCode size={17} aria-hidden="true" />
-            {saving ? 'Preparing QR...' : 'Create Permanent Counter QR'}
+            {saving ? 'Preparing QR...' : 'Generate Permanent Customer QR'}
           </button>
         )}
 
         {selectedToken && qrDataUrl && (
           <div className="qr-placard">
+            <p className="qr-placard-title">Chatori Gali</p>
+            <p className="qr-placard-instructions">
+              Scan to open the customer welcome page
+            </p>
             <img
               src={qrDataUrl}
               alt={`Customer entry QR for ${selectedToken.label}`}
@@ -277,13 +293,44 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
             />
             <p className="qr-placard-code">{selectedToken.code}</p>
             <p className="qr-placard-meta">{selectedToken.label}</p>
-            <a
-              href={qrDataUrl}
-              download={`${selectedToken.code}.png`}
-              className="btn-secondary-cream"
-            >
-              Download PNG
-            </a>
+            <p className="qr-placard-url">{customerEntryUrl}</p>
+            <div className="qr-placard-actions">
+              <a
+                href={qrDataUrl}
+                download={`${selectedToken.code}.png`}
+                className="btn-secondary-cream"
+              >
+                Download QR PNG
+              </a>
+              <button
+                type="button"
+                className="btn-secondary-cream"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(customerEntryUrl);
+                    setStatusMsg('Customer entry URL copied to clipboard.');
+                    setError(null);
+                  } catch (err) {
+                    setError(
+                      err instanceof Error
+                        ? `Could not copy the URL: ${err.message}`
+                        : 'Could not copy the customer entry URL.',
+                    );
+                  }
+                }}
+              >
+                <Copy size={16} aria-hidden="true" />
+                Copy Customer URL
+              </button>
+              <button
+                type="button"
+                className="btn-primary-chaat"
+                onClick={() => window.print()}
+              >
+                <Printer size={16} aria-hidden="true" />
+                Print QR Placard
+              </button>
+            </div>
           </div>
         )}
       </section>

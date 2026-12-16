@@ -459,6 +459,39 @@ button:disabled {
   color: var(--ink-muted);
 }
 
+.vendor-entry-link {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-warm);
+  color: var(--ink-muted);
+  font-size: 0.86rem;
+  text-align: center;
+}
+
+.vendor-access-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--chili-ruby);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.vendor-access-link:hover {
+  text-decoration: underline;
+}
+
+.vendor-entry-link small {
+  max-width: 38ch;
+  font-size: 0.74rem;
+}
+
 /* Loyalty Dashboard */
 .loyalty-layout {
   display: grid;
@@ -1434,6 +1467,21 @@ select {
   gap: 8px;
 }
 
+.qr-placard-title,
+.qr-placard-instructions {
+  margin: 0;
+}
+
+.qr-placard-title {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+
+.qr-placard-instructions {
+  color: var(--ink-muted);
+}
+
 .qr-placard-img {
   border-radius: 12px;
   border: 1px solid var(--border-warm);
@@ -1451,12 +1499,59 @@ select {
   color: var(--ink-muted);
 }
 
+.qr-placard-url {
+  max-width: 52ch;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+}
+
 .qr-placard-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
   margin-top: 4px;
+}
+
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .qr-placard,
+  .qr-placard * {
+    visibility: visible !important;
+  }
+
+  .qr-placard {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    min-height: 100vh;
+    margin: 0;
+    padding: 24px;
+    border: 0;
+    border-radius: 0;
+    background: #fff;
+    box-shadow: none;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .qr-placard-img {
+    width: 75mm;
+    height: 75mm;
+  }
+
+  .qr-placard-actions {
+    display: none !important;
+  }
 }
 
 .token-row {

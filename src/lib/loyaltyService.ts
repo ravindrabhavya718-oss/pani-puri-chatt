@@ -289,7 +289,10 @@ export async function getAuthSession(): Promise<Session | null> {
   return data.session;
 }
 
-export async function signInWithGoogle(pendingQrCode?: string | null): Promise<void> {
+export async function signInWithGoogle(
+  pendingQrCode?: string | null,
+  returnToVendorDashboard = false,
+): Promise<void> {
   if (pendingQrCode) {
     savePendingQrCode(pendingQrCode);
   }
@@ -308,6 +311,7 @@ export async function signInWithGoogle(pendingQrCode?: string | null): Promise<v
         import.meta.env.BASE_URL,
         window.location.origin,
         pendingQrCode,
+        returnToVendorDashboard,
       ),
       queryParams: {
         access_type: 'offline',
@@ -323,10 +327,22 @@ export function buildOAuthRedirectUrl(
   baseUrl: string,
   origin: string,
   pendingQrCode?: string | null,
+  returnToVendorDashboard = false,
 ): string {
   const redirectUrl = new URL(baseUrl, origin);
   if (pendingQrCode) redirectUrl.searchParams.set('qr', pendingQrCode);
+  if (returnToVendorDashboard) redirectUrl.searchParams.set('next', 'vendor');
   return redirectUrl.toString();
+}
+
+export function buildCustomerEntryUrl(
+  baseUrl: string,
+  origin: string,
+  qrCode: string,
+): string {
+  const customerUrl = new URL(baseUrl, origin);
+  customerUrl.searchParams.set('qr', qrCode);
+  return customerUrl.toString();
 }
 
 export async function signOutUser(): Promise<void> {

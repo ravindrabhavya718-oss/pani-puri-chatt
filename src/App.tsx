@@ -45,6 +45,7 @@ function LoyaltyApp() {
   const [initializing, setInitializing] = useState(true);
   const [signedIn, setSignedIn] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
+  const [vendorLoginIntent, setVendorLoginIntent] = useState(false);
   const [savingName, setSavingName] = useState(false);
   const [card, setCard] = useState<LoyaltyCardPayload | null>(null);
   const [pendingQr, setPendingQr] = useState<string | null>(null);
@@ -55,6 +56,10 @@ function LoyaltyApp() {
   const [justStampedId, setJustStampedId] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const knownStampIds = useRef<Set<string> | null>(null);
+  const isVendorRoute = location.pathname === '/vendor';
+  const canAccessVendor =
+    card?.profile?.role === 'vendor' || card?.profile?.role === 'admin';
+  const profileNameMissing = !card?.profile?.full_name?.trim();
 
   const loadCard = useCallback(async () => {
     const payload = await fetchLoyaltyCard();
@@ -119,13 +124,33 @@ function LoyaltyApp() {
   );
 
   useEffect(() => {
+    if (isVendorLoginState(location.state)) {
+      setVendorLoginIntent(true);
+      navigate('/', { replace: true, state: null });
+      return;
+    }
+    if (isVendorDeniedState(location.state)) {
+      setToast({
+        kind: 'error',
+        text: 'This Google account is not authorized for the vendor dashboard.',
+      });
+      navigate('/', { replace: true, state: null });
+    }
+  }, [location.state, navigate]);
+
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const urlQr = params.get('qr');
+    const returnToVendor = params.get('next') === 'vendor';
     if (urlQr) {
       savePendingQrCode(urlQr);
       setPendingQr(urlQr);
+    }
+    if (returnToVendor) setVendorLoginIntent(true);
+    if (urlQr || returnToVendor) {
       const cleaned = new URL(window.location.href);
       cleaned.searchParams.delete('qr');
+      cleaned.searchParams.delete('next');
       window.history.replaceState(window.history.state, '', cleaned.toString());
     }
 
@@ -203,11 +228,27 @@ function LoyaltyApp() {
     return () => window.clearInterval(timer);
   }, [card, loadCard, location.pathname, signedIn]);
 
+  useEffect(() => {
+    if (!signedIn || !card || !vendorLoginIntent) return;
+
+    setVendorLoginIntent(false);
+    if (card.profile?.role === 'vendor' || card.profile?.role === 'admin') {
+      navigate('/vendor', { replace: true, state: null });
+      return;
+    }
+
+    navigate('/', { replace: true, state: null });
+    setToast({
+      kind: 'error',
+      text: 'This Google account is not authorized for the vendor dashboard.',
+    });
+  }, [card, navigate, signedIn, vendorLoginIntent]);
+
   const handleGoogleSignIn = async () => {
     setSigningIn(true);
     setToast(null);
     try {
-      await signInWithGoogle(pendingQr);
+      await signInWithGoogle(pendingQr, vendorLoginIntent);
       if (!isSupabaseConfigured) {
         setSignedIn(true);
         await loadCard();
@@ -257,6 +298,23 @@ function LoyaltyApp() {
     }
   };
 
+  const handleVendorAccess = () => {
+    if (signedIn && canAccessVendor) {
+      navigate('/vendor');
+      return;
+    }
+    if (signedIn) {
+      setToast({
+        kind: 'error',
+        text: 'This Google account is not authorized for the vendor dashboard.',
+      });
+      return;
+    }
+
+    setVendorLoginIntent(true);
+    navigate('/vendor');
+  };
+
   if (initializing) {
     return (
       <div className="loading-screen" role="status">
@@ -265,11 +323,6 @@ function LoyaltyApp() {
       </div>
     );
   }
-
-  const isVendorRoute = location.pathname === '/vendor';
-  const canAccessVendor =
-    card?.profile?.role === 'vendor' || card?.profile?.role === 'admin';
-  const profileNameMissing = !card?.profile?.full_name?.trim();
 
   return (
     <div className="app-shell">
@@ -295,6 +348,11 @@ function LoyaltyApp() {
 
         {signedIn && card && (
           <div className="nav-actions">
+            {!isVendorRoute && canAccessVendor && (
+              <Link className="nav-tab" to="/vendor">
+                Vendor Dashboard
+              </Link>
+            )}
             {isVendorRoute && canAccessVendor && (
               <Link className="nav-tab" to="/">
                 Customer Card
@@ -367,7 +425,9 @@ function LoyaltyApp() {
                 pendingQr={pendingQr}
                 isSupabaseLive={isSupabaseConfigured}
                 signingIn={signingIn}
+                vendorLogin={vendorLoginIntent}
                 onGoogleSignIn={() => void handleGoogleSignIn()}
+                onVendorAccess={handleVendorAccess}
                 onPreviewAnimation={() => {
                   setIntroQrLabel(null);
                   setShowGhibliIntro(true);
@@ -398,9 +458,9 @@ function LoyaltyApp() {
           path="/vendor"
           element={
             !signedIn ? (
-              <Navigate to="/" replace />
+              <Navigate to="/" replace state={{ vendorLogin: true }} />
             ) : !canAccessVendor ? (
-              <Navigate to="/" replace />
+              <Navigate to="/" replace state={{ vendorDenied: true }} />
             ) : (
               <main className="main-container">
                 <VendorConsole
@@ -475,6 +535,24 @@ function ProfileNameForm({
         </button>
       </form>
     </section>
+  );
+}
+
+function isVendorLoginState(state: unknown): boolean {
+  return (
+    typeof state === 'object' &&
+    state !== null &&
+    'vendorLogin' in state &&
+    state.vendorLogin === true
+  );
+}
+
+function isVendorDeniedState(state: unknown): boolean {
+  return (
+    typeof state === 'object' &&
+    state !== null &&
+    'vendorDenied' in state &&
+    state.vendorDenied === true
   );
 }
 

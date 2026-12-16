@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { buildOAuthRedirectUrl } from './loyaltyService';
+import {
+  buildCustomerEntryUrl,
+  buildOAuthRedirectUrl,
+} from './loyaltyService';
 
 describe('Google OAuth redirect URL', () => {
   it('uses the Pages base path without a hash-router fragment', () => {
@@ -24,5 +27,35 @@ describe('Google OAuth redirect URL', () => {
 
     expect(callback.search).toBe('');
     expect(callback.hash).toBe('');
+  });
+
+  it('preserves only the fixed vendor destination through OAuth', () => {
+    const callback = new URL(
+      buildOAuthRedirectUrl(
+        '/pani-puri-chatt/',
+        'https://example.test',
+        null,
+        true,
+      ),
+    );
+
+    expect(callback.searchParams.get('next')).toBe('vendor');
+    expect(callback.hash).toBe('');
+  });
+});
+
+describe('customer QR destination', () => {
+  it('always points to the customer base URL and never a vendor hash route', () => {
+    const target = new URL(
+      buildCustomerEntryUrl(
+        '/pani-puri-chatt/',
+        'https://example.test',
+        'COUNTER-QR',
+      ),
+    );
+
+    expect(target.pathname).toBe('/pani-puri-chatt/');
+    expect(target.searchParams.get('qr')).toBe('COUNTER-QR');
+    expect(target.hash).toBe('');
   });
 });
