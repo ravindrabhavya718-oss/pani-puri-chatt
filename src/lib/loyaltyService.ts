@@ -19,6 +19,10 @@ import {
 } from './expiration';
 import { isSupabaseConfigured, supabase } from './supabase';
 
+export const PERMANENT_CUSTOMER_QR_CODE = 'CHATORI-COUNTER-01';
+export const PERMANENT_CUSTOMER_ENTRY_URL =
+  'https://ravindrabhavya718-oss.github.io/pani-puri-chatt/?qr=CHATORI-COUNTER-01';
+
 const PENDING_QR_STORAGE_KEY = 'chatori_pending_qr';
 const DEMO_STATE_STORAGE_KEY = 'chatori_demo_loyalty_state_v1';
 
@@ -335,14 +339,8 @@ export function buildOAuthRedirectUrl(
   return redirectUrl.toString();
 }
 
-export function buildCustomerEntryUrl(
-  baseUrl: string,
-  origin: string,
-  qrCode: string,
-): string {
-  const customerUrl = new URL(baseUrl, origin);
-  customerUrl.searchParams.set('qr', qrCode);
-  return customerUrl.toString();
+export function buildCustomerEntryUrl(): string {
+  return PERMANENT_CUSTOMER_ENTRY_URL;
 }
 
 export async function signOutUser(): Promise<void> {
@@ -445,28 +443,6 @@ export async function fetchVendorDashboard(): Promise<VendorDashboardPayload> {
   const { data, error } = await supabase.rpc('vendor_get_dashboard');
   if (error) throw error;
   return data as VendorDashboardPayload;
-}
-
-export async function createVendorQrToken(
-  label: string,
-  tokenType: 'static_counter' | 'daily_rotating' | 'single_use',
-  ttlMinutes = 30,
-): Promise<QrTokenRecord> {
-  if (tokenType !== 'static_counter') {
-    throw new Error('Only the permanent counter QR can be created.');
-  }
-
-  if (!isSupabaseConfigured || !supabase) {
-    throw new Error('QR management requires the live Supabase backend.');
-  }
-
-  const { data, error } = await supabase.rpc('vendor_create_qr', {
-    p_label: label,
-    p_token_type: tokenType,
-    p_ttl_minutes: ttlMinutes,
-  });
-  if (error) throw error;
-  return data as QrTokenRecord;
 }
 
 export async function claimCustomerVoucher(voucherCode: string): Promise<void> {

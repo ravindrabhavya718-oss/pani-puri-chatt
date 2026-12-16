@@ -6,7 +6,9 @@ Mobile-first QR loyalty app for Chatori Gali Pani Puri & Chaat. The existing Rea
 
 - Customer entry: <https://ravindrabhavya718-oss.github.io/pani-puri-chatt/>
 - Protected vendor console: <https://ravindrabhavya718-oss.github.io/pani-puri-chatt/#/vendor>
-- The permanent counter QR opens the customer entry URL with `?qr=CODE`. The app uses hash routing so refreshes work on GitHub Pages without exposing the vendor page as the default destination.
+- The permanent customer QR encodes exactly: <https://ravindrabhavya718-oss.github.io/pani-puri-chatt/?qr=CHATORI-COUNTER-01>
+- Its immutable token is `CHATORI-COUNTER-01`. Do not regenerate, replace, rotate, reprint from a different URL, or alter this QR during application changes, migrations, or deployments. If its database record is unavailable, restore the original record; do not generate a substitute.
+- The app uses hash routing so refreshes work on GitHub Pages without exposing the vendor page as the default destination.
 
 The QR only starts a purchase request. A vendor must confirm the purchase before a stamp is issued.
 
@@ -25,7 +27,9 @@ To access it:
 
 An already-authorized vendor also has a **Vendor Dashboard** link in the signed-in navigation. Direct visits, refreshes, and unknown routes do not bypass the route guard; database RPCs independently enforce vendor authorization.
 
-The dashboard's **QR Code Management** section reuses the active permanent customer QR or offers **Generate Permanent Customer QR** if none exists. The generated QR always contains the customer entry URL (the GitHub Pages base URL plus `?qr=CODE`), never the `#/vendor` route. Use **Download QR PNG** to save an image, **Copy Customer URL** to copy the entry URL, or **Print QR Placard** to print a placard containing only the customer-facing QR.
+The dashboard's **QR Code Management** section displays the original permanent QR only when its existing token record is present. It never creates or rotates a QR. Use **Download QR PNG** to save the image, **Copy Customer URL** to copy the immutable entry URL, or **Print QR Placard** to print a placard containing only the customer-facing QR. If the record is missing, the dashboard warns the vendor and requires the owner to restore the original; it does not offer a replacement.
+
+The GitHub Pages deployment workflow runs the QR invariant test before building. It checks the fixed token and exact customer entry URL. Do not edit those constants or the canonical URL without explicit owner authorization.
 
 ## Loyalty Rules
 
@@ -58,6 +62,7 @@ Customer card reads are scoped to the authenticated user. Direct table writes an
      npx supabase db push --remote
      ```
      Do not run the repair command on a fresh database or before confirming the baseline schema is present.
+     The pending QR-preservation migration (`20261217000003`) checks that the original active, non-expiring `CHATORI-COUNTER-01` row exists and aborts if it does not. It does not update, deactivate, delete, or recreate QR rows. Review the migration list and that precondition before applying it.
 6. Securely provision the first trusted administrator from Supabase **Authentication → Users → select the administrator account → Edit app metadata** by setting:
    ```json
    {"role":"admin"}

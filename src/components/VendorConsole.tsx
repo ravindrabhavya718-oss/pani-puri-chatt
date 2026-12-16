@@ -15,8 +15,8 @@ import {
   approveStampClaim,
   buildCustomerEntryUrl,
   claimCustomerVoucher,
-  createVendorQrToken,
   fetchVendorDashboard,
+  PERMANENT_CUSTOMER_QR_CODE,
   rejectStampClaim,
   searchVendorCustomers,
 } from '../lib/loyaltyService';
@@ -40,7 +40,6 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
   const [customers, setCustomers] = useState<VendorCustomerSearchResult[]>([]);
   const [hasSearched, setHasSearched] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -53,7 +52,10 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
       setDashboard(data);
       setSelectedToken(
         data.qr_tokens.find(
-          (token) => token.token_type === 'static_counter' && token.is_active,
+          (token) =>
+            token.code === PERMANENT_CUSTOMER_QR_CODE &&
+            token.token_type === 'static_counter' &&
+            token.is_active,
         ) ?? null,
       );
     } catch (err) {
@@ -76,11 +78,7 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
       return;
     }
 
-    const entryUrl = buildCustomerEntryUrl(
-      import.meta.env.BASE_URL,
-      window.location.origin,
-      selectedToken.code,
-    );
+    const entryUrl = buildCustomerEntryUrl();
     setCustomerEntryUrl(entryUrl);
     QRCode.toDataURL(entryUrl, {
       width: 280,
@@ -232,50 +230,40 @@ export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
           QR Code Management
         </h2>
         <p className="empty-copy">
-          Generate or reuse the permanent customer QR. It always opens the public
-          customer welcome page; it never links to this dashboard.
+          This display uses the original permanent QR unchanged. Its URL and encoded
+          content are fixed; the application will never generate a replacement.
         </p>
-        {dashboard?.qr_tokens.some(
-          (token) => token.token_type === 'static_counter' && token.is_active,
-        ) ? (
+        {!dashboard ? (
+          <p className="empty-copy">
+            {loading ? 'Loading the original permanent QR...' : 'The permanent QR record could not be loaded.'}
+          </p>
+        ) : dashboard.qr_tokens.some(
+            (token) =>
+              token.code === PERMANENT_CUSTOMER_QR_CODE &&
+              token.token_type === 'static_counter' &&
+              token.is_active,
+          ) ? (
           <button
             type="button"
             className="btn-secondary-cream"
             onClick={() => {
               const token = dashboard.qr_tokens.find(
-                (item) => item.token_type === 'static_counter' && item.is_active,
+                (item) =>
+                  item.code === PERMANENT_CUSTOMER_QR_CODE &&
+                  item.token_type === 'static_counter' &&
+                  item.is_active,
               );
               setSelectedToken(token ?? null);
             }}
           >
-            Show Permanent Customer QR
+            Show Original Permanent Customer QR
           </button>
         ) : (
-          <button
-            type="button"
-            className="btn-primary-chaat"
-            disabled={saving || loading || !dashboard}
-            onClick={async () => {
-              setSaving(true);
-              setError(null);
-              try {
-                const token = await createVendorQrToken(
-                  'Main Pani Puri Counter QR',
-                  'static_counter',
-                );
-                setSelectedToken(token);
-                setStatusMsg('Permanent customer entry QR is ready.');
-                await loadDashboard();
-              } catch (err) {
-                setError(err instanceof Error ? err.message : 'Failed to create QR.');
-              } finally {
-                setSaving(false);
-              }
-            }}
-          >
-            <QrCode size={17} aria-hidden="true" />
-            {saving ? 'Preparing QR...' : 'Generate Permanent Customer QR'}
-          </button>
+          <div className="alert-banner is-warning" role="alert">
+            Original permanent QR {PERMANENT_CUSTOMER_QR_CODE} is not available in
+            the database. No replacement was created. Ask the owner to restore the
+            original record; do not generate or rotate a QR.
+          </div>
         )}
 
         {selectedToken && qrDataUrl && (

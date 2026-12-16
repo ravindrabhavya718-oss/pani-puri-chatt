@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   buildCustomerEntryUrl,
   buildOAuthRedirectUrl,
+  PERMANENT_CUSTOMER_ENTRY_URL,
+  PERMANENT_CUSTOMER_QR_CODE,
 } from './loyaltyService';
 
 describe('Google OAuth redirect URL', () => {
@@ -45,17 +47,14 @@ describe('Google OAuth redirect URL', () => {
 });
 
 describe('customer QR destination', () => {
-  it('always points to the customer base URL and never a vendor hash route', () => {
-    const target = new URL(
-      buildCustomerEntryUrl(
-        '/pani-puri-chatt/',
-        'https://example.test',
-        'COUNTER-QR',
-      ),
-    );
+  it('preserves the exact permanent code and customer entry URL', () => {
+    const target = new URL(buildCustomerEntryUrl());
 
-    expect(target.pathname).toBe('/pani-puri-chatt/');
-    expect(target.searchParams.get('qr')).toBe('COUNTER-QR');
+    expect(PERMANENT_CUSTOMER_QR_CODE).toBe('CHATORI-COUNTER-01');
+    expect(PERMANENT_CUSTOMER_ENTRY_URL).toBe(
+      'https://ravindrabhavya718-oss.github.io/pani-puri-chatt/?qr=CHATORI-COUNTER-01',
+    );
+    expect(target.href).toBe(PERMANENT_CUSTOMER_ENTRY_URL);
     expect(target.hash).toBe('');
   });
 });

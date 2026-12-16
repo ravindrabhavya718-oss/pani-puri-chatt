@@ -35,6 +35,8 @@ jobs:
             echo "::error::Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY as GitHub Actions secrets before deploying."
             exit 1
           fi
+      - name: Verify permanent customer QR invariant
+        run: npm test
       - name: Build app
         run: npm run build
       - name: Upload Pages artifact
