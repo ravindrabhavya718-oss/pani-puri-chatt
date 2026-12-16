@@ -301,15 +301,14 @@ export async function signInWithGoogle(pendingQrCode?: string | null): Promise<v
     return;
   }
 
-  const redirectUrl = new URL(window.location.href);
-  if (pendingQrCode) {
-    redirectUrl.searchParams.set('qr', pendingQrCode);
-  }
-
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
-      redirectTo: redirectUrl.toString(),
+      redirectTo: buildOAuthRedirectUrl(
+        import.meta.env.BASE_URL,
+        window.location.origin,
+        pendingQrCode,
+      ),
       queryParams: {
         access_type: 'offline',
         prompt: 'select_account',
@@ -318,6 +317,16 @@ export async function signInWithGoogle(pendingQrCode?: string | null): Promise<v
   });
 
   if (error) throw error;
+}
+
+export function buildOAuthRedirectUrl(
+  baseUrl: string,
+  origin: string,
+  pendingQrCode?: string | null,
+): string {
+  const redirectUrl = new URL(baseUrl, origin);
+  if (pendingQrCode) redirectUrl.searchParams.set('qr', pendingQrCode);
+  return redirectUrl.toString();
 }
 
 export async function signOutUser(): Promise<void> {
