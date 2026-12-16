@@ -5,10 +5,12 @@ import type {
   Profile,
   QrTokenRecord,
   RewardVoucher,
+  StampClaimRequest,
   StampEvent,
   StampRecord,
   StallSettings,
   VendorDashboardPayload,
+  VendorCustomerSearchResult,
 } from '../types/loyalty';
 import {
   computeStampExpiryIso,
@@ -127,9 +129,9 @@ function createInitialDemoState(): DemoStoreState {
       stall_name:
         import.meta.env.VITE_STALL_NAME?.trim() ||
         'Chatori Gali — Pani Puri & Chaat',
-      stamps_for_reward: 10,
+      stamps_for_reward: 5,
       stamp_validity_days: 10,
-      static_qr_cooldown_hours: 6,
+      static_qr_cooldown_hours: 12,
       reward_description: '1 Free Special Plate of Crispy Pani Puri or Dahi Chaat',
     },
     stamps,
@@ -170,7 +172,10 @@ function loadDemoState(): DemoStoreState {
     return fresh;
   }
   try {
-    return JSON.parse(raw) as DemoStoreState;
+    const state = JSON.parse(raw) as DemoStoreState;
+    state.settings.stamps_for_reward = 5;
+    state.settings.static_qr_cooldown_hours = 12;
+    return state;
   } catch {
     const fresh = createInitialDemoState();
     localStorage.setItem(DEMO_STATE_STORAGE_KEY, JSON.stringify(fresh));
@@ -214,11 +219,14 @@ function buildDemoCardPayload(
     profile: state.profile,
     settings: state.settings,
     active_stamps: activeStamps,
+    stamp_history: state.stamps.filter((stamp) => stamp.status !== 'active'),
     active_count: activeStamps.length,
     expired_count: state.stamps.filter((s) => s.status === 'expired').length,
     redeemed_count: state.stamps.filter((s) => s.status === 'redeemed').length,
     recent_events: state.events.slice(0, 20),
     vouchers: state.vouchers.slice(0, 10),
+    latest_claim_request: null,
+    next_claim_at: null,
     server_time: Temporal.Now.instant().toString(),
     expired_on_check: expiredNow,
   };
@@ -336,196 +344,77 @@ export async function fetchLoyaltyCard(): Promise<LoyaltyCardPayload> {
   return data as LoyaltyCardPayload;
 }
 
-export async function claimStampFromQr(rawCode: string): Promise<LoyaltyCardPayload> {
+export async function requestStampClaim(rawCode: string): Promise<StampClaimRequest> {
   const code = extractQrCodeFromScanInput(rawCode);
   if (!code) {
     throw new Error('Please provide or scan a valid stall QR code.');
   }
 
   if (!isSupabaseConfigured || !supabase) {
-    const { state, expiredNow } = syncDemoExpirations(loadDemoState());
-    const token = state.qrTokens.find(
-      (t) => t.code.toUpperCase() === code.toUpperCase(),
+    throw new Error(
+      'Purchase claims require a configured Supabase backend and vendor approval. Demo mode cannot issue stamps.',
     );
-
-    if (!token) {
-      throw new Error(
-        `Unrecognized QR code "${code}". Use CHATORI-COUNTER-01 or generate one in Vendor Console.`,
-      );
-    }
-
-    if (!token.is_active) {
-      throw new Error('This QR code has already been used or deactivated.');
-    }
-
-    const now = Temporal.Now.instant();
-    if (
-      token.expires_at &&
-      Temporal.Instant.compare(Temporal.Instant.from(token.expires_at), now) <= 0
-    ) {
-      token.is_active = false;
-      saveDemoState(state);
-      throw new Error('This QR code has expired. Please scan the latest QR at the stall.');
-    }
-
-    const issuedIso = now.toString();
-    const expiresIso = computeStampExpiryIso(
-      issuedIso,
-      state.settings.stamp_validity_days,
-    );
-
-    const newStamp: StampRecord = {
-      id: `demo-stamp-${crypto.randomUUID().slice(0, 8)}`,
-      issued_at: issuedIso,
-      expires_at: expiresIso,
-      status: 'active',
-    };
-
-    token.uses_count += 1;
-    if (token.max_uses && token.uses_count >= token.max_uses) {
-      token.is_active = false;
-    }
-
-    const newEvent: StampEvent = {
-      id: `ev-${crypto.randomUUID().slice(0, 8)}`,
-      event_type: 'earned',
-      delta: 1,
-      note: `Scanned "${token.label}" — valid for ${state.settings.stamp_validity_days} days`,
-      occurred_at: issuedIso,
-    };
-
-    const nextState: DemoStoreState = {
-      ...state,
-      stamps: [...state.stamps, newStamp],
-      events: [newEvent, ...state.events],
-    };
-    saveDemoState(nextState);
-
-    return {
-      ...buildDemoCardPayload(nextState, expiredNow),
-      scan_status: 'stamped',
-      new_stamp: {
-        id: newStamp.id,
-        issued_at: newStamp.issued_at,
-        expires_at: newStamp.expires_at,
-      },
-    };
   }
 
-  const { data, error } = await supabase.rpc('claim_stamp', {
+  const { data, error } = await supabase.rpc('request_stamp_claim', {
     p_qr_code: code,
   });
   if (error) throw error;
-  return data as LoyaltyCardPayload;
+  return data as StampClaimRequest;
 }
 
-export async function redeemRewardVoucher(): Promise<LoyaltyCardPayload> {
+export async function saveProfileName(fullName: string): Promise<void> {
   if (!isSupabaseConfigured || !supabase) {
-    const { state, expiredNow } = syncDemoExpirations(loadDemoState());
-    const needed = state.settings.stamps_for_reward;
-    const active = state.stamps
-      .filter((s) => s.status === 'active')
-      .toSorted((a, b) => a.expires_at.localeCompare(b.expires_at));
-
-    if (active.length < needed) {
-      throw new Error(
-        `You need ${needed} active stamps to redeem (currently ${active.length} after checking expirations).`,
-      );
-    }
-
-    const toRedeemIds = new Set(active.slice(0, needed).map((s) => s.id));
-    const nowIso = Temporal.Now.instant().toString();
-    const voucher: RewardVoucher = {
-      id: `v-${crypto.randomUUID().slice(0, 8)}`,
-      voucher_code: `PURI-${Math.random().toString(16).slice(2, 8).toUpperCase()}`,
-      stamps_used: needed,
-      reward_description: state.settings.reward_description,
-      status: 'ready',
-      created_at: nowIso,
-      claimed_at: null,
-    };
-
-    const nextState: DemoStoreState = {
-      ...state,
-      stamps: state.stamps.map((s) =>
-        toRedeemIds.has(s.id)
-          ? { ...s, status: 'redeemed', redeemed_at: nowIso }
-          : s,
-      ),
-      vouchers: [voucher, ...state.vouchers],
-      events: [
-        {
-          id: `ev-${crypto.randomUUID().slice(0, 8)}`,
-          event_type: 'redeemed',
-          delta: -needed,
-          note: `Redeemed ${needed} stamps for voucher ${voucher.voucher_code}`,
-          occurred_at: nowIso,
-        },
-        ...state.events,
-      ],
-    };
-    saveDemoState(nextState);
-
-    return {
-      ...buildDemoCardPayload(nextState, expiredNow),
-      new_voucher: voucher,
-    };
+    throw new Error('Saving a customer profile requires the live Supabase backend.');
   }
 
-  const { data, error } = await supabase.rpc('redeem_reward');
+  const { error } = await supabase.rpc('update_my_profile', {
+    p_full_name: fullName.trim(),
+  });
   if (error) throw error;
-  return data as LoyaltyCardPayload;
 }
 
-export async function unlockVendorAccess(pin: string): Promise<void> {
+export async function approveStampClaim(requestId: string): Promise<void> {
   if (!isSupabaseConfigured || !supabase) {
-    if (pin.trim() !== '1947') {
-      throw new Error('Incorrect Stall Vendor PIN (default demo PIN is 1947).');
-    }
-    const state = loadDemoState();
-    state.profile.role = 'vendor';
-    saveDemoState(state);
-    return;
+    throw new Error('Vendor approval requires the live Supabase backend.');
   }
 
-  const { error } = await supabase.rpc('unlock_vendor_role', { p_pin: pin });
+  const { data, error } = await supabase.rpc('vendor_approve_stamp_request', {
+    p_request_id: requestId,
+  });
   if (error) throw error;
+  requireRpcStatus(data, 'approved', 'The request expired before approval; no stamp was issued.');
+}
+
+export async function rejectStampClaim(requestId: string): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error('Vendor approval requires the live Supabase backend.');
+  }
+
+  const { data, error } = await supabase.rpc('vendor_reject_stamp_request', {
+    p_request_id: requestId,
+  });
+  if (error) throw error;
+  requireRpcStatus(data, 'rejected', 'The request expired before it could be rejected.');
+}
+
+export async function searchVendorCustomers(
+  query: string,
+): Promise<VendorCustomerSearchResult[]> {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error('Customer search requires the live Supabase backend.');
+  }
+
+  const { data, error } = await supabase.rpc('vendor_search_customers', {
+    p_query: query,
+  });
+  if (error) throw error;
+  return data as VendorCustomerSearchResult[];
 }
 
 export async function fetchVendorDashboard(): Promise<VendorDashboardPayload> {
   if (!isSupabaseConfigured || !supabase) {
-    const { state, expiredNow } = syncDemoExpirations(loadDemoState());
-    const now = Temporal.Now.instant();
-    const soonCutoff = now.add({ hours: 48 });
-
-    return {
-      stats: {
-        total_customers: 1,
-        active_stamps: state.stamps.filter((s) => s.status === 'active').length,
-        expired_stamps: state.stamps.filter((s) => s.status === 'expired').length,
-        redeemed_stamps: state.stamps.filter((s) => s.status === 'redeemed').length,
-        expiring_within_48h: state.stamps.filter(
-          (s) =>
-            s.status === 'active' &&
-            Temporal.Instant.compare(
-              Temporal.Instant.from(s.expires_at),
-              soonCutoff,
-            ) <= 0,
-        ).length,
-        swept_just_now: expiredNow,
-      },
-      qr_tokens: state.qrTokens,
-      vouchers: state.vouchers.map((v) => ({
-        id: v.id,
-        voucher_code: v.voucher_code,
-        reward_description: v.reward_description,
-        status: v.status,
-        created_at: v.created_at,
-        claimed_at: v.claimed_at,
-        customer_name: state.profile.full_name,
-        customer_email: state.profile.email,
-      })),
-    };
+    throw new Error('Vendor console requires the live Supabase backend.');
   }
 
   const { data, error } = await supabase.rpc('vendor_get_dashboard');
@@ -538,29 +427,12 @@ export async function createVendorQrToken(
   tokenType: 'static_counter' | 'daily_rotating' | 'single_use',
   ttlMinutes = 30,
 ): Promise<QrTokenRecord> {
-  if (!isSupabaseConfigured || !supabase) {
-    const state = loadDemoState();
-    const now = Temporal.Now.instant();
-    const record: QrTokenRecord = {
-      id: `qr-${crypto.randomUUID().slice(0, 8)}`,
-      code: `CHAAT-${Math.random().toString(16).slice(2, 10).toUpperCase()}`,
-      label: label.trim() || 'Stall Order QR',
-      token_type: tokenType,
-      is_active: true,
-      max_uses: tokenType === 'single_use' ? 1 : null,
-      uses_count: 0,
-      expires_at:
-        tokenType === 'single_use'
-          ? now.add({ minutes: ttlMinutes }).toString()
-          : tokenType === 'daily_rotating'
-            ? now.add({ hours: 24 }).toString()
-            : null,
-      created_at: now.toString(),
-    };
+  if (tokenType !== 'static_counter') {
+    throw new Error('Only the permanent counter QR can be created.');
+  }
 
-    state.qrTokens = [record, ...state.qrTokens];
-    saveDemoState(state);
-    return record;
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error('QR management requires the live Supabase backend.');
   }
 
   const { data, error } = await supabase.rpc('vendor_create_qr', {
@@ -574,58 +446,29 @@ export async function createVendorQrToken(
 
 export async function claimCustomerVoucher(voucherCode: string): Promise<void> {
   if (!isSupabaseConfigured || !supabase) {
-    const state = loadDemoState();
-    const target = state.vouchers.find(
-      (v) => v.voucher_code.toUpperCase() === voucherCode.trim().toUpperCase(),
-    );
-    if (!target) throw new Error('Voucher code not found.');
-    if (target.status !== 'ready') {
-      throw new Error(`Voucher is already ${target.status}.`);
-    }
-    target.status = 'claimed';
-    target.claimed_at = Temporal.Now.instant().toString();
-    saveDemoState(state);
-    return;
+    throw new Error('Voucher redemption requires the live Supabase backend.');
   }
 
-  const { error } = await supabase.rpc('vendor_claim_voucher', {
+  const { data, error } = await supabase.rpc('vendor_claim_voucher', {
     p_voucher_code: voucherCode,
   });
   if (error) throw error;
+  requireRpcStatus(data, 'claimed', 'This voucher has expired and cannot be redeemed.');
 }
 
-export async function seedTestBackdatedStamp(daysAgo: number): Promise<LoyaltyCardPayload> {
-  if (!isSupabaseConfigured || !supabase) {
-    const state = loadDemoState();
-    const now = Temporal.Now.instant();
-    const issued = now.subtract({ hours: Math.max(0, daysAgo) * 24 }).toString();
-    const expires = computeStampExpiryIso(issued, state.settings.stamp_validity_days);
-
-    const stamp: StampRecord = {
-      id: `demo-seed-${crypto.randomUUID().slice(0, 6)}`,
-      issued_at: issued,
-      expires_at: expires,
-      status: 'active',
-    };
-
-    state.stamps.push(stamp);
-    state.events.unshift({
-      id: `ev-${crypto.randomUUID().slice(0, 8)}`,
-      event_type: 'earned',
-      delta: 1,
-      note: `Test stamp backdated ${daysAgo} day(s) ago`,
-      occurred_at: issued,
-    });
-
-    const synced = syncDemoExpirations(state);
-    return buildDemoCardPayload(synced.state, synced.expiredNow);
+function requireRpcStatus(
+  data: unknown,
+  expectedStatus: string,
+  errorMessage: string,
+): void {
+  if (
+    !data ||
+    typeof data !== 'object' ||
+    !('status' in data) ||
+    data.status !== expectedStatus
+  ) {
+    throw new Error(errorMessage);
   }
-
-  const { data, error } = await supabase.rpc('vendor_seed_test_stamp', {
-    p_days_ago: daysAgo,
-  });
-  if (error) throw error;
-  return data as LoyaltyCardPayload;
 }
 
 export function resetDemoEnvironment(): void {

@@ -1,92 +1,115 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  LogOut,
-  QrCode,
-  RotateCcw,
-  Shield,
-  Sparkles,
-  Store,
-} from 'lucide-react';
+  HashRouter,
+  Link,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
+import { LogOut, RotateCcw, Sparkles } from 'lucide-react';
 import { GhibliIntroOverlay } from './components/GhibliIntroOverlay';
 import { GoogleSignInGate } from './components/GoogleSignInGate';
 import { LoyaltyCard } from './components/LoyaltyCard';
 import { QrScannerDialog } from './components/QrScannerDialog';
 import { VendorConsole } from './components/VendorConsole';
 import {
-  claimStampFromQr,
   consumePendingQrCode,
   extractQrCodeFromScanInput,
   fetchLoyaltyCard,
   getAuthSession,
-  redeemRewardVoucher,
+  requestStampClaim,
   resetDemoEnvironment,
   savePendingQrCode,
+  saveProfileName,
   signInWithGoogle,
   signOutUser,
 } from './lib/loyaltyService';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import type { LoyaltyCardPayload } from './types/loyalty';
 
-type AppTab = 'card' | 'vendor';
+type Toast = { kind: 'success' | 'error'; text: string };
 
 export function App() {
+  return (
+    <HashRouter>
+      <LoyaltyApp />
+    </HashRouter>
+  );
+}
+
+function LoyaltyApp() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [initializing, setInitializing] = useState(true);
   const [signedIn, setSignedIn] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
-
+  const [savingName, setSavingName] = useState(false);
   const [card, setCard] = useState<LoyaltyCardPayload | null>(null);
-  const [activeTab, setActiveTab] = useState<AppTab>('card');
   const [pendingQr, setPendingQr] = useState<string | null>(null);
-
   const [scannerOpen, setScannerOpen] = useState(false);
   const [scanning, setScanning] = useState(false);
-  const [redeeming, setRedeeming] = useState(false);
-
   const [showGhibliIntro, setShowGhibliIntro] = useState(false);
   const [introQrLabel, setIntroQrLabel] = useState<string | null>(null);
   const [justStampedId, setJustStampedId] = useState<string | null>(null);
-
-  const [toast, setToast] = useState<{
-    kind: 'success' | 'error';
-    text: string;
-  } | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const knownStampIds = useRef<Set<string> | null>(null);
 
   const loadCard = useCallback(async () => {
     const payload = await fetchLoyaltyCard();
+    const knownIds = knownStampIds.current;
+    if (knownIds) {
+      const newStamp = payload.active_stamps.find((stamp) => !knownIds.has(stamp.id));
+      if (newStamp) {
+        setJustStampedId(newStamp.id);
+        setIntroQrLabel('Purchase verified');
+        setShowGhibliIntro(true);
+        setToast({ kind: 'success', text: 'Purchase confirmed! Your stamp is ready.' });
+      }
+    }
+    knownStampIds.current = new Set(payload.active_stamps.map((stamp) => stamp.id));
     setCard(payload);
     return payload;
   }, []);
 
   const processQrScan = useCallback(
-    async (rawCode: string, playIntro = true) => {
+    async (rawCode: string) => {
       const cleanCode = extractQrCodeFromScanInput(rawCode);
       if (!cleanCode) return;
 
       setScanning(true);
       setToast(null);
       try {
-        const updated = await claimStampFromQr(cleanCode);
-        setCard(updated);
-        setScannerOpen(false);
-        setActiveTab('card');
-        setJustStampedId(updated.new_stamp?.id ?? null);
-
-        if (playIntro) {
-          setIntroQrLabel(cleanCode);
-          setShowGhibliIntro(true);
+        const currentCard = await fetchLoyaltyCard();
+        setCard(currentCard);
+        if (!currentCard.profile?.full_name?.trim()) {
+          savePendingQrCode(cleanCode);
+          setPendingQr(cleanCode);
+          setToast({
+            kind: 'success',
+            text: 'Save your name to finish your profile. Your purchase request has not been sent yet.',
+          });
+          return;
         }
 
+        const request = await requestStampClaim(cleanCode);
+        const updated = await fetchLoyaltyCard();
+        knownStampIds.current = new Set(updated.active_stamps.map((stamp) => stamp.id));
+        setCard(updated);
+        setScannerOpen(false);
+        setPendingQr(null);
         setToast({
           kind: 'success',
           text:
-            updated.expired_on_check && updated.expired_on_check > 0
-              ? `Stamp recorded! (${updated.expired_on_check} expired 10-day stamp(s) were deducted on check.)`
-              : 'Fresh stamp recorded! Valid for 10 days.',
+            request.status === 'pending'
+              ? 'Purchase request sent. Your stamp appears after the vendor confirms your purchase.'
+              : `This request is ${request.status}. Check your loyalty card for details.`,
         });
       } catch (err) {
         setToast({
           kind: 'error',
-          text: err instanceof Error ? err.message : 'Unable to verify QR code.',
+          text: err instanceof Error ? err.message : 'Unable to submit purchase request.',
         });
       } finally {
         setScanning(false);
@@ -95,66 +118,90 @@ export function App() {
     [],
   );
 
-  // Detect ?qr=CODE from QR camera scan URL and sync auth session
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const urlQr = params.get('qr');
     if (urlQr) {
       savePendingQrCode(urlQr);
       setPendingQr(urlQr);
-      // Clean ?qr= from address bar while keeping state
       const cleaned = new URL(window.location.href);
       cleaned.searchParams.delete('qr');
-      window.history.replaceState({}, '', cleaned.toString());
+      window.history.replaceState(window.history.state, '', cleaned.toString());
     }
 
-    async function bootstrap() {
+    let active = true;
+    const bootstrap = async () => {
       try {
         const session = await getAuthSession();
-        if (session) {
+        if (session && active) {
           setSignedIn(true);
+          await loadCard();
           const storedQr = consumePendingQrCode();
-          if (storedQr) {
-            setPendingQr(null);
-            await processQrScan(storedQr, true);
-          } else {
-            await loadCard();
-          }
+          if (storedQr) await processQrScan(storedQr);
         }
       } catch (err) {
-        setToast({
-          kind: 'error',
-          text: err instanceof Error ? err.message : 'Failed to initialize session.',
-        });
+        if (active) {
+          setToast({
+            kind: 'error',
+            text: err instanceof Error ? err.message : 'Failed to initialize session.',
+          });
+        }
       } finally {
-        setInitializing(false);
+        if (active) setInitializing(false);
       }
+    };
+
+    void bootstrap();
+    if (!isSupabaseConfigured || !supabase) {
+      return () => {
+        active = false;
+      };
     }
-
-    bootstrap();
-
-    if (!isSupabaseConfigured || !supabase) return;
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      if (session) {
-        setSignedIn(true);
-        const storedQr = consumePendingQrCode();
-        if (storedQr) {
-          setPendingQr(null);
-          await processQrScan(storedQr, true);
-        } else {
-          await loadCard();
-        }
-      } else {
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      if (!session) {
+        knownStampIds.current = null;
         setSignedIn(false);
         setCard(null);
+        return;
       }
+
+      setSignedIn(true);
+      void (async () => {
+        try {
+          await loadCard();
+          const storedQr = consumePendingQrCode();
+          if (storedQr) await processQrScan(storedQr);
+        } catch (err) {
+          setToast({
+            kind: 'error',
+            text: err instanceof Error ? err.message : 'Failed to load your account.',
+          });
+        }
+      })();
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, [loadCard, processQrScan]);
+
+  useEffect(() => {
+    if (!signedIn || !card || location.pathname !== '/') return;
+    const timer = window.setInterval(() => {
+      void loadCard().catch((err: unknown) => {
+        setToast({
+          kind: 'error',
+          text: err instanceof Error ? err.message : 'Unable to refresh your loyalty card.',
+        });
+      });
+    }, 15_000);
+    return () => window.clearInterval(timer);
+  }, [card, loadCard, location.pathname, signedIn]);
 
   const handleGoogleSignIn = async () => {
     setSigningIn(true);
@@ -163,13 +210,7 @@ export function App() {
       await signInWithGoogle(pendingQr);
       if (!isSupabaseConfigured) {
         setSignedIn(true);
-        const storedQr = consumePendingQrCode();
-        if (storedQr) {
-          setPendingQr(null);
-          await processQrScan(storedQr, true);
-        } else {
-          await loadCard();
-        }
+        await loadCard();
       }
     } catch (err) {
       setToast({
@@ -182,31 +223,37 @@ export function App() {
   };
 
   const handleSignOut = async () => {
-    await signOutUser();
-    setSignedIn(false);
-    setCard(null);
-    setActiveTab('card');
-  };
-
-  const handleRedeem = async () => {
-    setRedeeming(true);
-    setToast(null);
     try {
-      const updated = await redeemRewardVoucher();
-      setCard(updated);
-      setToast({
-        kind: 'success',
-        text: updated.new_voucher
-          ? `Reward unlocked! Show code ${updated.new_voucher.voucher_code} at the stall.`
-          : 'Reward voucher created!',
-      });
+      await signOutUser();
+      knownStampIds.current = null;
+      setSignedIn(false);
+      setCard(null);
+      setPendingQr(null);
+      navigate('/', { replace: true });
     } catch (err) {
       setToast({
         kind: 'error',
-        text: err instanceof Error ? err.message : 'Could not redeem reward.',
+        text: err instanceof Error ? err.message : 'Unable to sign out.',
+      });
+    }
+  };
+
+  const handleSaveName = async (fullName: string) => {
+    setSavingName(true);
+    setToast(null);
+    try {
+      await saveProfileName(fullName);
+      await loadCard();
+      setToast({ kind: 'success', text: 'Your customer profile has been saved.' });
+      const storedQr = consumePendingQrCode();
+      if (storedQr) await processQrScan(storedQr);
+    } catch (err) {
+      setToast({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Unable to save your name.',
       });
     } finally {
-      setRedeeming(false);
+      setSavingName(false);
     }
   };
 
@@ -214,10 +261,15 @@ export function App() {
     return (
       <div className="loading-screen" role="status">
         <span className="loading-puri-dot" aria-hidden="true" />
-        <p>Preparing fresh mint pani &amp; checking stamp expirations...</p>
+        <p>Preparing your Chatori Gali loyalty card...</p>
       </div>
     );
   }
+
+  const isVendorRoute = location.pathname === '/vendor';
+  const canAccessVendor =
+    card?.profile?.role === 'vendor' || card?.profile?.role === 'admin';
+  const profileNameMissing = !card?.profile?.full_name?.trim();
 
   return (
     <div className="app-shell">
@@ -227,7 +279,6 @@ export function App() {
         onComplete={() => setShowGhibliIntro(false)}
       />
 
-      {/* Top Stall Bar */}
       <header className="top-nav">
         <div className="brand-group">
           <span className="brand-emblem" aria-hidden="true">
@@ -237,32 +288,18 @@ export function App() {
             <span className="brand-name">Chatori Gali</span>
             <span className="brand-tag">Pani Puri &amp; Chaat Loyalty</span>
           </div>
-          <span
-            className={`env-badge ${isSupabaseConfigured ? 'is-live' : 'is-demo'}`}
-          >
-            {isSupabaseConfigured ? 'Supabase Live' : 'Local Demo Mode'}
+          <span className={`env-badge ${isSupabaseConfigured ? 'is-live' : 'is-demo'}`}>
+            {isSupabaseConfigured ? 'Supabase Live' : 'Local Preview'}
           </span>
         </div>
 
         {signedIn && card && (
-          <nav className="nav-actions" aria-label="Primary navigation">
-            <button
-              type="button"
-              className={`nav-tab ${activeTab === 'card' ? 'is-active' : ''}`}
-              onClick={() => setActiveTab('card')}
-            >
-              <QrCode size={16} aria-hidden="true" />
-              My Stamp Card
-            </button>
-            <button
-              type="button"
-              className={`nav-tab ${activeTab === 'vendor' ? 'is-active' : ''}`}
-              onClick={() => setActiveTab('vendor')}
-            >
-              <Store size={16} aria-hidden="true" />
-              Vendor Console
-            </button>
-
+          <div className="nav-actions">
+            {isVendorRoute && canAccessVendor && (
+              <Link className="nav-tab" to="/">
+                Customer Card
+              </Link>
+            )}
             <div className="user-chip">
               {card.profile?.avatar_url ? (
                 <img
@@ -278,19 +315,16 @@ export function App() {
                 </span>
               )}
               <span className="user-name">
-                {card.profile?.full_name ?? card.profile?.email ?? 'Guest'}
+                {card.profile?.full_name ?? card.profile?.email ?? 'Customer'}
               </span>
-              {card.profile?.role === 'vendor' && (
-                <Shield size={14} className="vendor-shield" aria-label="Vendor" />
-              )}
             </div>
 
             {!isSupabaseConfigured && (
               <button
                 type="button"
                 className="icon-action-btn"
-                title="Reset local demo data"
-                aria-label="Reset local demo data"
+                title="Reset local preview"
+                aria-label="Reset local preview"
                 onClick={() => {
                   resetDemoEnvironment();
                   window.location.reload();
@@ -305,11 +339,11 @@ export function App() {
               className="icon-action-btn"
               title="Sign out"
               aria-label="Sign out"
-              onClick={handleSignOut}
+              onClick={() => void handleSignOut()}
             >
               <LogOut size={16} aria-hidden="true" />
             </button>
-          </nav>
+          </div>
         )}
       </header>
 
@@ -317,74 +351,130 @@ export function App() {
         <div className="toast-wrap">
           <div
             className={`alert-banner ${toast.kind === 'error' ? 'is-critical' : 'is-success'}`}
-            role="status"
+            role={toast.kind === 'error' ? 'alert' : 'status'}
           >
             <span>{toast.text}</span>
           </div>
         </div>
       )}
 
-      {!signedIn || !card ? (
-        <GoogleSignInGate
-          pendingQr={pendingQr}
-          isSupabaseLive={isSupabaseConfigured}
-          signingIn={signingIn}
-          onGoogleSignIn={handleGoogleSignIn}
-          onPreviewAnimation={() => {
-            setIntroQrLabel(null);
-            setShowGhibliIntro(true);
-          }}
+      <Routes>
+        <Route
+          path="/"
+          element={
+            !signedIn || !card ? (
+              <GoogleSignInGate
+                pendingQr={pendingQr}
+                isSupabaseLive={isSupabaseConfigured}
+                signingIn={signingIn}
+                onGoogleSignIn={() => void handleGoogleSignIn()}
+                onPreviewAnimation={() => {
+                  setIntroQrLabel(null);
+                  setShowGhibliIntro(true);
+                }}
+              />
+            ) : (
+              <main className="main-container">
+                {profileNameMissing ? (
+                  <ProfileNameForm saving={savingName} onSave={handleSaveName} />
+                ) : (
+                  <LoyaltyCard
+                    card={card}
+                    justStampedId={justStampedId}
+                    onOpenScanner={() => setScannerOpen(true)}
+                    onReplayIntro={() => {
+                      setIntroQrLabel('Chatori Gali');
+                      setShowGhibliIntro(true);
+                    }}
+                    scanning={scanning}
+                    isLive={isSupabaseConfigured}
+                  />
+                )}
+              </main>
+            )
+          }
         />
-      ) : (
-        <main className="main-container">
-          {activeTab === 'card' ? (
-            <LoyaltyCard
-              card={card}
-              justStampedId={justStampedId}
-              redeeming={redeeming}
-              onRedeem={handleRedeem}
-              onOpenScanner={() => setScannerOpen(true)}
-              onReplayIntro={() => {
-                setIntroQrLabel('CHATORI-COUNTER-01');
-                setShowGhibliIntro(true);
-              }}
-            />
-          ) : (
-            <VendorConsole
-              isVendor={
-                card.profile?.role === 'vendor' || card.profile?.role === 'admin'
-              }
-              onVendorUnlocked={async () => {
-                await loadCard();
-                setToast({
-                  kind: 'success',
-                  text: 'Vendor Console unlocked!',
-                });
-              }}
-              onCardUpdated={async () => {
-                await loadCard();
-              }}
-              onSimulateScanUrl={(code) => processQrScan(code, true)}
-            />
-          )}
-        </main>
-      )}
+        <Route
+          path="/vendor"
+          element={
+            !signedIn ? (
+              <Navigate to="/" replace />
+            ) : !canAccessVendor ? (
+              <Navigate to="/" replace />
+            ) : (
+              <main className="main-container">
+                <VendorConsole
+                  onCardUpdated={async () => {
+                    await loadCard();
+                  }}
+                />
+              </main>
+            )
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
 
       <QrScannerDialog
-        open={scannerOpen}
+        open={scannerOpen && location.pathname === '/'}
         scanning={scanning}
         onClose={() => setScannerOpen(false)}
-        onScanCode={(code) => processQrScan(code, true)}
+        onScanCode={processQrScan}
       />
 
       <footer className="stall-footer">
         <p>
-          Self-Hosted Pani Puri &amp; Chaat Loyalty · Stamps expire automatically after{' '}
-          <strong>10 days</strong> without a new visit/redemption · Powered by Supabase &amp;
-          Google OAuth
+          Customer loyalty · Five stamps earn one reward · Each stamp expires after{' '}
+          <strong>10 days</strong> · Purchase approval required
         </p>
       </footer>
     </div>
+  );
+}
+
+function ProfileNameForm({
+  saving,
+  onSave,
+}: {
+  saving: boolean;
+  onSave: (fullName: string) => Promise<void>;
+}) {
+  const [fullName, setFullName] = useState('');
+
+  return (
+    <section className="profile-name-card panel-card" aria-labelledby="profile-name-heading">
+      <span className="pill-mint">Welcome to Chatori Gali</span>
+      <h1 id="profile-name-heading" className="card-title">
+        What should we call you?
+      </h1>
+      <p className="card-subtitle">
+        Add your name to finish setting up your personal five-stamp loyalty card.
+      </p>
+      <form
+        className="profile-name-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void onSave(fullName.trim());
+        }}
+      >
+        <label htmlFor="customer-name" className="input-label">
+          Your name
+        </label>
+        <input
+          id="customer-name"
+          type="text"
+          value={fullName}
+          onChange={(event) => setFullName(event.target.value)}
+          minLength={2}
+          maxLength={80}
+          autoComplete="name"
+          required
+        />
+        <button type="submit" className="btn-primary-chaat" disabled={saving}>
+          {saving ? 'Saving profile...' : 'Create my loyalty card'}
+        </button>
+      </form>
+    </section>
   );
 }
 

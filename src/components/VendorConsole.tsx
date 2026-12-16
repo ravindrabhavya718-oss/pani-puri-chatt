@@ -1,156 +1,119 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   Check,
   Clock,
-  KeyRound,
   QrCode,
   RefreshCw,
-  ShieldCheck,
-  Sparkles,
+  Search,
   TicketCheck,
+  X,
 } from 'lucide-react';
 import {
+  approveStampClaim,
   claimCustomerVoucher,
   createVendorQrToken,
   fetchVendorDashboard,
-  seedTestBackdatedStamp,
-  unlockVendorAccess,
+  rejectStampClaim,
+  searchVendorCustomers,
 } from '../lib/loyaltyService';
-import type { QrTokenRecord, VendorDashboardPayload } from '../types/loyalty';
+import type {
+  QrTokenRecord,
+  VendorCustomerSearchResult,
+  VendorDashboardPayload,
+} from '../types/loyalty';
 
 interface VendorConsoleProps {
-  isVendor: boolean;
-  onVendorUnlocked: () => Promise<void>;
   onCardUpdated: () => Promise<void>;
-  onSimulateScanUrl: (code: string) => void;
 }
 
-export function VendorConsole({
-  isVendor,
-  onVendorUnlocked,
-  onCardUpdated,
-  onSimulateScanUrl,
-}: VendorConsoleProps) {
-  const [pin, setPin] = useState('');
-  const [pinError, setPinError] = useState<string | null>(null);
-  const [unlocking, setUnlocking] = useState(false);
-
+export function VendorConsole({ onCardUpdated }: VendorConsoleProps) {
   const [dashboard, setDashboard] = useState<VendorDashboardPayload | null>(null);
+  const [selectedToken, setSelectedToken] = useState<QrTokenRecord | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [voucherInput, setVoucherInput] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [customers, setCustomers] = useState<VendorCustomerSearchResult[]>([]);
+  const [hasSearched, setHasSearched] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [creatingCounterQr, setCreatingCounterQr] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
-  const [selectedToken, setSelectedToken] = useState<QrTokenRecord | null>(null);
-  const [qrDataUrl, setQrDataUrl] = useState<string>('');
-  const [voucherInput, setVoucherInput] = useState('');
-
-  const loadDashboard = async () => {
+  const loadDashboard = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const data = await fetchVendorDashboard();
       setDashboard(data);
-      const permanentCounter = data.qr_tokens.find(
-        (token) => token.token_type === 'static_counter' && token.is_active,
+      setSelectedToken(
+        data.qr_tokens.find(
+          (token) => token.token_type === 'static_counter' && token.is_active,
+        ) ?? null,
       );
-      if (permanentCounter) {
-        setSelectedToken(permanentCounter);
-      } else {
-        setSelectedToken(null);
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load vendor console.');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    if (isVendor) {
-      loadDashboard();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isVendor]);
+    void loadDashboard();
+    const timer = window.setInterval(() => void loadDashboard(), 15_000);
+    return () => window.clearInterval(timer);
+  }, [loadDashboard]);
 
   useEffect(() => {
     if (!selectedToken) {
       setQrDataUrl('');
       return;
     }
+
     const scanTarget = new URL(import.meta.env.BASE_URL, window.location.origin);
     scanTarget.searchParams.set('qr', selectedToken.code);
     QRCode.toDataURL(scanTarget.toString(), {
       width: 280,
       margin: 2,
-      color: {
-        dark: '#3b1c0a',
-        light: '#fffaf0',
-      },
+      color: { dark: '#3b1c0a', light: '#fffaf0' },
     })
       .then(setQrDataUrl)
-      .catch(() => setQrDataUrl(''));
+      .catch((err: unknown) => {
+        setError(err instanceof Error ? err.message : 'Unable to render counter QR.');
+      });
   }, [selectedToken]);
 
-  if (!isVendor) {
-    return (
-      <section className="vendor-lock-card" aria-labelledby="vendor-unlock-heading">
-        <div className="vendor-lock-icon">
-          <KeyRound size={26} aria-hidden="true" />
-        </div>
-        <h1 id="vendor-unlock-heading" className="card-title">
-          Stall Owner &amp; QR Console
-        </h1>
-        <p className="card-subtitle">
-          Enter the stall vendor PIN (default self-hosted PIN: <code>1947</code>) to
-          manage the permanent counter QR, redeem customer vouchers, and run rolling
-          10-day expiration sweeps.
-        </p>
+  const handleApprove = async (requestId: string) => {
+    setBusyRequestId(requestId);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      await approveStampClaim(requestId);
+      setStatusMsg('Purchase confirmed and stamp issued.');
+      await loadDashboard();
+      await onCardUpdated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to approve stamp request.');
+    } finally {
+      setBusyRequestId(null);
+    }
+  };
 
-        <form
-          className="vendor-pin-form"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setPinError(null);
-            setUnlocking(true);
-            try {
-              await unlockVendorAccess(pin);
-              await onVendorUnlocked();
-            } catch (err) {
-              setPinError(err instanceof Error ? err.message : 'Invalid PIN');
-            } finally {
-              setUnlocking(false);
-            }
-          }}
-        >
-          <label htmlFor="vendor-pin-input" className="input-label">
-            Stall Vendor PIN
-          </label>
-          <div className="manual-input-row">
-            <input
-              id="vendor-pin-input"
-              type="password"
-              inputMode="numeric"
-              value={pin}
-              onChange={(e) => setPin(e.target.value)}
-              placeholder="Enter 4-digit PIN (1947)"
-              required
-            />
-            <button type="submit" className="btn-primary-chaat" disabled={unlocking}>
-              <ShieldCheck size={17} aria-hidden="true" />
-              {unlocking ? 'Unlocking...' : 'Unlock Console'}
-            </button>
-          </div>
-          {pinError && (
-            <p className="dialog-error" role="alert">
-              {pinError}
-            </p>
-          )}
-        </form>
-      </section>
-    );
-  }
+  const handleReject = async (requestId: string) => {
+    setBusyRequestId(requestId);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      await rejectStampClaim(requestId);
+      setStatusMsg('Purchase request rejected.');
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to reject request.');
+    } finally {
+      setBusyRequestId(null);
+    }
+  };
 
   return (
     <div className="vendor-grid">
@@ -161,17 +124,17 @@ export function VendorConsole({
               Stall Owner Console
             </h1>
             <p className="card-subtitle">
-              Real-time 10-day rolling stamp telemetry &amp; QR placard generator.
+              Confirm purchases, manage vouchers, and review loyalty activity.
             </p>
           </div>
           <button
             type="button"
             className="btn-secondary-cream"
             disabled={loading}
-            onClick={loadDashboard}
+            onClick={() => void loadDashboard()}
           >
             <RefreshCw size={16} aria-hidden="true" />
-            {loading ? 'Sweeping...' : 'Run Expiration Sweep'}
+            {loading ? 'Refreshing...' : 'Refresh'}
           </button>
         </div>
 
@@ -189,241 +152,301 @@ export function VendorConsole({
 
         {dashboard && (
           <div className="vendor-kpi-grid">
-            <div className="kpi-box">
-              <span className="kpi-val">{dashboard.stats.active_stamps}</span>
-              <span className="kpi-label">Active Stamps</span>
-            </div>
-            <div className="kpi-box">
-              <span className="kpi-val">{dashboard.stats.expiring_within_48h}</span>
-              <span className="kpi-label">Expiring &lt;48h</span>
-            </div>
-            <div className="kpi-box">
-              <span className="kpi-val">{dashboard.stats.expired_stamps}</span>
-              <span className="kpi-label">Expired (10d)</span>
-            </div>
-            <div className="kpi-box">
-              <span className="kpi-val">{dashboard.stats.redeemed_stamps}</span>
-              <span className="kpi-label">Redeemed</span>
-            </div>
+            <Kpi label="Customers" value={dashboard.stats.total_customers} />
+            <Kpi label="Active Stamps" value={dashboard.stats.active_stamps} />
+            <Kpi label="Pending Purchases" value={dashboard.stats.pending_claims} />
+            <Kpi label="Rewards Issued" value={dashboard.stats.total_rewards_issued} />
+            <Kpi label="Rewards Redeemed" value={dashboard.stats.total_rewards_redeemed} />
+            <Kpi label="Expired Stamps" value={dashboard.stats.expired_stamps} />
           </div>
         )}
-
-        {/* Live 10-day expiration policy sandbox */}
-        <div className="policy-test-box">
-          <div>
-            <h2 className="panel-title">
-              <Clock size={17} aria-hidden="true" />
-              Test 10-Day Rolling Expiration Policy
-            </h2>
-            <p className="empty-copy">
-              Seed a backdated stamp on your own card to verify automatic timestamp
-              deduction or urgency alerts immediately.
-            </p>
-          </div>
-          <div className="policy-test-actions">
-            <button
-              type="button"
-              className="btn-secondary-cream"
-              onClick={async () => {
-                const updated = await seedTestBackdatedStamp(11);
-                await onCardUpdated();
-                await loadDashboard();
-                setStatusMsg(
-                  `Seeded an 11-day-old stamp — auto-deducted (${updated.expired_on_check ?? 0} expired on check).`,
-                );
-              }}
-            >
-              + Seed 11-Day-Old Stamp (Auto-Deduct)
-            </button>
-            <button
-              type="button"
-              className="btn-secondary-cream"
-              onClick={async () => {
-                await seedTestBackdatedStamp(9);
-                await onCardUpdated();
-                await loadDashboard();
-                setStatusMsg('Seeded a 9-day-old stamp — 1 day left before expiration!');
-              }}
-            >
-              + Seed 9-Day-Old Stamp (Warning)
-            </button>
-          </div>
-        </div>
       </section>
 
-      {/* QR Code Generator & Printable Placard */}
+      <section className="panel-card" aria-labelledby="claim-requests-heading">
+        <h2 id="claim-requests-heading" className="panel-title">
+          <Clock size={18} aria-hidden="true" />
+          Purchase Approval Queue
+        </h2>
+        <p className="empty-copy">
+          Customers only receive a stamp after you confirm their purchase. Requests expire
+          after 15 minutes.
+        </p>
+        {dashboard?.pending_claims.length ? (
+          <ul className="expiry-list">
+            {dashboard.pending_claims.map((request) => (
+              <li key={request.id} className="expiry-row">
+                <div>
+                  <span className="expiry-title">
+                    {request.customer_name || request.customer_email || 'Customer'}
+                  </span>
+                  <span className="expiry-dates">
+                    {request.qr_label} · Expires{' '}
+                    {new Date(request.expires_at).toLocaleTimeString()}
+                  </span>
+                </div>
+                <div className="vendor-request-actions">
+                  <button
+                    type="button"
+                    className="btn-primary-chaat"
+                    disabled={busyRequestId === request.id}
+                    onClick={() => void handleApprove(request.id)}
+                    aria-label={`Approve purchase for ${request.customer_name || 'customer'}`}
+                  >
+                    <Check size={16} aria-hidden="true" />
+                    Approve
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary-cream"
+                    disabled={busyRequestId === request.id}
+                    onClick={() => void handleReject(request.id)}
+                    aria-label={`Reject purchase for ${request.customer_name || 'customer'}`}
+                  >
+                    <X size={16} aria-hidden="true" />
+                    Reject
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="empty-copy">No purchase requests are waiting for approval.</p>
+        )}
+      </section>
+
       <section className="panel-card" aria-labelledby="qr-gen-heading">
         <h2 id="qr-gen-heading" className="panel-title">
           <QrCode size={18} aria-hidden="true" />
-          Permanent Counter QR
+          Permanent Customer Entry QR
         </h2>
         <p className="empty-copy">
-          Reuse this counter QR for every visit. Each customer can claim one stamp every
-          6 hours.
+          This QR opens the customer entry page. Scanning it never issues a stamp by
+          itself; each purchase still needs your approval.
         </p>
-
-        <form
-          className="qr-gen-form"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setError(null);
-            setCreatingCounterQr(true);
-            try {
-              const existingCounter = dashboard?.qr_tokens.find(
-                (token) => token.token_type === 'static_counter' && token.is_active,
+        {dashboard?.qr_tokens.some(
+          (token) => token.token_type === 'static_counter' && token.is_active,
+        ) ? (
+          <button
+            type="button"
+            className="btn-secondary-cream"
+            onClick={() => {
+              const token = dashboard.qr_tokens.find(
+                (item) => item.token_type === 'static_counter' && item.is_active,
               );
-              if (existingCounter) {
-                setSelectedToken(existingCounter);
-                setStatusMsg('Showing the existing permanent counter QR.');
-              } else {
-                const created = await createVendorQrToken(
+              setSelectedToken(token ?? null);
+            }}
+          >
+            Show Permanent Counter QR
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn-primary-chaat"
+            disabled={saving || loading || !dashboard}
+            onClick={async () => {
+              setSaving(true);
+              setError(null);
+              try {
+                const token = await createVendorQrToken(
                   'Main Pani Puri Counter QR',
                   'static_counter',
                 );
-                setSelectedToken(created);
-                setStatusMsg(`Created permanent counter QR "${created.code}".`);
+                setSelectedToken(token);
+                setStatusMsg('Permanent customer entry QR is ready.');
                 await loadDashboard();
+              } catch (err) {
+                setError(err instanceof Error ? err.message : 'Failed to create QR.');
+              } finally {
+                setSaving(false);
               }
-            } catch (err) {
-              setError(err instanceof Error ? err.message : 'Failed to create QR.');
-            } finally {
-              setCreatingCounterQr(false);
-            }
-          }}
-        >
-          <button
-            type="submit"
-            className="btn-primary-chaat"
-            disabled={loading || creatingCounterQr || !dashboard}
+            }}
           >
             <QrCode size={17} aria-hidden="true" />
-            {creatingCounterQr
-              ? 'Preparing Counter QR...'
-              : dashboard?.qr_tokens.some(
-                    (token) =>
-                      token.token_type === 'static_counter' && token.is_active,
-                  )
-                ? 'Show Permanent Counter QR'
-                : 'Create Permanent Counter QR'}
+            {saving ? 'Preparing QR...' : 'Create Permanent Counter QR'}
           </button>
-        </form>
+        )}
 
         {selectedToken && qrDataUrl && (
           <div className="qr-placard">
             <img
               src={qrDataUrl}
-              alt={`QR code for ${selectedToken.label}`}
+              alt={`Customer entry QR for ${selectedToken.label}`}
               width={240}
               height={240}
               className="qr-placard-img"
             />
             <p className="qr-placard-code">{selectedToken.code}</p>
-            <p className="qr-placard-meta">
-              {selectedToken.label} · {selectedToken.token_type}
-            </p>
-            <div className="qr-placard-actions">
-              <button
-                type="button"
-                className="btn-primary-chaat"
-                onClick={() => onSimulateScanUrl(selectedToken.code)}
-              >
-                <Sparkles size={16} aria-hidden="true" />
-                Test Customer Scan Flow
-              </button>
-              <a
-                href={qrDataUrl}
-                download={`${selectedToken.code}.png`}
-                className="btn-secondary-cream"
-              >
-                Download PNG
-              </a>
-            </div>
+            <p className="qr-placard-meta">{selectedToken.label}</p>
+            <a
+              href={qrDataUrl}
+              download={`${selectedToken.code}.png`}
+              className="btn-secondary-cream"
+            >
+              Download PNG
+            </a>
           </div>
-        )}
-
-        {dashboard?.qr_tokens.some((token) => token.token_type === 'static_counter') && (
-          <ul className="token-list">
-            {dashboard.qr_tokens
-              .filter((token) => token.token_type === 'static_counter')
-              .slice(0, 1)
-              .map((tok) => (
-                <li key={tok.id}>
-                  <button
-                    type="button"
-                    className={`token-row ${selectedToken?.id === tok.id ? 'is-selected' : ''}`}
-                    onClick={() => setSelectedToken(tok)}
-                  >
-                    <div>
-                      <strong>{tok.code}</strong>
-                      <span>{tok.label}</span>
-                    </div>
-                    <span className={`token-badge ${tok.is_active ? 'is-on' : 'is-off'}`}>
-                      {tok.is_active ? `${tok.uses_count} scans` : 'Used/Off'}
-                    </span>
-                  </button>
-                </li>
-              ))}
-          </ul>
         )}
       </section>
 
-      {/* Voucher Verification */}
+      <section className="panel-card" aria-labelledby="customer-search-heading">
+        <h2 id="customer-search-heading" className="panel-title">
+          <Search size={18} aria-hidden="true" />
+          Customer Search &amp; History
+        </h2>
+        <form
+          className="manual-scan-form"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            setError(null);
+            setHasSearched(false);
+            try {
+              setCustomers(await searchVendorCustomers(searchInput));
+              setHasSearched(true);
+            } catch (err) {
+              setError(err instanceof Error ? err.message : 'Customer search failed.');
+            }
+          }}
+        >
+          <div className="manual-input-row">
+            <input
+              type="search"
+              value={searchInput}
+              onChange={(event) => {
+                setSearchInput(event.target.value);
+                setHasSearched(false);
+              }}
+              placeholder="Search by customer name or email"
+              minLength={2}
+              required
+              aria-label="Search customers"
+            />
+            <button type="submit" className="btn-primary-chaat">
+              Search
+            </button>
+          </div>
+        </form>
+        {customers.length > 0 && (
+          <ul className="customer-search-results">
+            {customers.map((customer) => (
+              <li key={customer.id} className="customer-search-result">
+                <strong>{customer.full_name || customer.email || 'Customer'}</strong>
+                <span>{customer.email}</span>
+                <span>
+                  {customer.active_count} active · {customer.expired_count} expired ·{' '}
+                  {customer.redeemed_count} redeemed stamps
+                </span>
+                <details>
+                  <summary>View stamp history ({customer.stamp_history.length})</summary>
+                  <ul className="expiry-list">
+                    {customer.stamp_history.map((stamp) => (
+                      <li key={stamp.id} className="expiry-row">
+                        <span>{new Date(stamp.issued_at).toLocaleString()}</span>
+                        <span className={`voucher-pill is-${stamp.status}`}>
+                          {stamp.status}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              </li>
+            ))}
+          </ul>
+        )}
+        {customers.length === 0 && hasSearched && (
+          <p className="empty-copy">No matching customers found.</p>
+        )}
+      </section>
+
       <section className="panel-card" aria-labelledby="voucher-claim-heading">
         <h2 id="voucher-claim-heading" className="panel-title">
           <TicketCheck size={18} aria-hidden="true" />
-          Claim Customer Reward Voucher
+          Verify &amp; Redeem Reward Voucher
         </h2>
-
         <form
           className="manual-scan-form"
-          onSubmit={async (e) => {
-            e.preventDefault();
+          onSubmit={async (event) => {
+            event.preventDefault();
             setError(null);
             try {
               await claimCustomerVoucher(voucherInput);
-              setStatusMsg(`Voucher ${voucherInput.toUpperCase()} marked as served!`);
+              setStatusMsg(`Voucher ${voucherInput.toUpperCase()} redeemed.`);
               setVoucherInput('');
               await loadDashboard();
               await onCardUpdated();
             } catch (err) {
-              setError(err instanceof Error ? err.message : 'Unable to claim voucher.');
+              setError(err instanceof Error ? err.message : 'Unable to redeem voucher.');
             }
           }}
         >
-          <label htmlFor="voucher-code-input" className="input-label">
-            Voucher Code
-          </label>
           <div className="manual-input-row">
             <input
-              id="voucher-code-input"
               type="text"
               value={voucherInput}
-              onChange={(e) => setVoucherInput(e.target.value)}
-              placeholder="e.g. PURI-A1B2C3"
+              onChange={(event) => setVoucherInput(event.target.value)}
+              placeholder="Enter voucher code"
               required
+              aria-label="Voucher code"
             />
             <button type="submit" className="btn-primary-chaat">
-              Mark Served
+              Mark Redeemed
             </button>
           </div>
         </form>
-
         {dashboard && dashboard.vouchers.length > 0 && (
           <ul className="voucher-list">
-            {dashboard.vouchers.map((v) => (
-              <li key={v.id} className={`voucher-item status-${v.status}`}>
+            {dashboard.vouchers.map((voucher) => (
+              <li key={voucher.id} className={`voucher-item status-${voucher.status}`}>
                 <div>
-                  <code className="voucher-code">{v.voucher_code}</code>
+                  <code className="voucher-code">{voucher.voucher_code}</code>
                   <p className="voucher-desc">
-                    {v.customer_name ?? 'Customer'} · {v.reward_description}
+                    {voucher.customer_name ?? 'Customer'} · {voucher.reward_description}
                   </p>
                 </div>
-                <span className={`voucher-pill is-${v.status}`}>{v.status}</span>
+                <span className={`voucher-pill is-${voucher.status}`}>
+                  {voucher.status}
+                </span>
               </li>
             ))}
           </ul>
         )}
       </section>
+
+      <section className="panel-card" aria-labelledby="recent-activity-heading">
+        <h2 id="recent-activity-heading" className="panel-title">
+          Recent Activity
+        </h2>
+        {dashboard?.recent_activity.length ? (
+          <ul className="ledger-list">
+            {dashboard.recent_activity.map((activity) => (
+              <li key={activity.id} className="ledger-row">
+                <span className={`ledger-delta is-${activity.event_type}`}>
+                  {activity.delta > 0 ? `+${activity.delta}` : activity.delta}
+                </span>
+                <div className="ledger-body">
+                  <p className="ledger-note">
+                    {activity.customer_name || activity.customer_email || 'Customer'} ·{' '}
+                    {activity.note}
+                  </p>
+                  <time className="ledger-time" dateTime={activity.occurred_at}>
+                    {new Date(activity.occurred_at).toLocaleString()}
+                  </time>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="empty-copy">No loyalty activity yet.</p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function Kpi({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="kpi-box">
+      <span className="kpi-val">{value}</span>
+      <span className="kpi-label">{label}</span>
     </div>
   );
 }

@@ -1,72 +1,89 @@
-# Chatori Gali — QR Loyalty Stamp System
+# Chatori Gali — Customer Loyalty
 
-A QR-based digital loyalty stamp system for a local **Pani Puri & Chaat** stall, built with **React + Vite** and **Supabase** (PostgreSQL, Row-Level Security, Google OAuth, PL/pgSQL RPCs, `pg_cron` + Edge Function). The frontend is hosted on free GitHub Pages; Supabase provides the live database and authentication.
+Mobile-first QR loyalty app for Chatori Gali Pani Puri & Chaat. The existing React/Vite frontend is hosted on GitHub Pages; Supabase provides Google authentication, PostgreSQL, row-level security, purchase approvals, and scheduled expiry.
 
-## Live Site
+## Live Site and QR
 
-The app is hosted at <https://ravindrabhavya718-oss.github.io/pani-puri-chatt/>.
+- Customer entry: <https://ravindrabhavya718-oss.github.io/pani-puri-chatt/>
+- Protected vendor console: <https://ravindrabhavya718-oss.github.io/pani-puri-chatt/#/vendor>
+- The permanent counter QR opens the customer entry URL with `?qr=CODE`. The app uses hash routing so refreshes work on GitHub Pages without exposing the vendor page as the default destination.
 
-GitHub Pages builds the production frontend through `.github/workflows/deploy.yml`. The production build requires `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to be configured as GitHub Actions repository secrets. Without them the app cannot connect to the live Supabase backend, so the workflow intentionally stops rather than publishing a demo build.
+The QR only starts a purchase request. A vendor must confirm the purchase before a stamp is issued.
 
-To enable the live backend:
+## Loyalty Rules
 
-1. In GitHub, open **Settings → Secrets and variables → Actions → New repository secret** and add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from your Supabase project's API settings. Optionally add the `VITE_STALL_NAME` repository variable.
-2. Apply the database migrations to the production Supabase project:
+- Google sign-in creates or reuses one Supabase account. First-time customers save their name before using the card.
+- One pending purchase request is allowed per customer. It expires after 15 minutes.
+- A vendor-authenticated account must approve the request; customers cannot approve requests, including their own.
+- Approval issues one stamp with a database timestamp. The database enforces a 12-hour per-customer cooldown atomically.
+- Each stamp expires individually 10 days after issue. The existing hourly `pg_cron` job expires stamps, pending requests, and vouchers; card reads also process expiry.
+- Five active stamps automatically become one cryptographically random voucher. Vouchers expire after 30 days and can be redeemed once by a vendor.
+
+Customer card reads are scoped to the authenticated user. Direct table writes and the former PIN-based role elevation and public stamp/reward RPCs are disabled by the additive secure migration.
+
+## Supabase Setup
+
+1. Configure GitHub Actions repository secrets `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. These are the public Supabase URL and anon/publishable key; never put the service-role key or Google client secret in Vite environment variables.
+2. Set Supabase **Authentication → URL Configuration → Site URL** to:
+   `https://ravindrabhavya718-oss.github.io/pani-puri-chatt/`
+   Add that same URL to the redirect allowlist.
+3. Configure Google as an Authentication provider in Supabase. Keep the Google OAuth client secret in Supabase.
+4. Link the project and inspect the migration history:
    ```bash
-   npx supabase link --project-ref your-project-ref
-   npx supabase db push
+   npx supabase link --project-ref YOUR_PROJECT_REF
+   npx supabase migration list --remote
    ```
-3. In Supabase **Authentication → URL Configuration**, set the Site URL to the live site above and add it to the redirect URL allowlist.
-4. Configure Google as an auth provider in Supabase. Keep the Google client secret in Supabase; never put it in the frontend or GitHub Pages build.
-5. Push to `main` or run **Actions → Deploy to GitHub Pages → Run workflow**. The site switches to live Supabase mode after that deployment completes.
+5. Apply the migrations:
+   - On a new Supabase database, run `npx supabase db push --linked`.
+   - This project's existing production database already contains the first two baseline migrations' schema, but may not have their migration-history rows. **Do not push those baseline migrations again** if the schema already exists. After verifying the existing tables, functions, policies, and cron job, register the two baseline versions as applied, then push the new additive migration:
+     ```bash
+     npx supabase migration repair --status applied 20261216000001 20261216000002 --remote --yes
+     npx supabase db push --remote
+     ```
+     Do not run the repair command on a fresh database or before confirming the baseline schema is present.
+6. Promote the actual stall-owner account in Supabase **Authentication → Users → select the owner → Edit app metadata** by setting:
+   ```json
+   {"role":"vendor"}
+   ```
+   Use `{"role":"admin"}` only for a trusted administrator. Do not set `role` in user metadata, and do not use a shared PIN. Have the user sign out and back in to refresh the trusted app-metadata claim.
+7. Push to `main` or run **Actions → Deploy to GitHub Pages → Run workflow**.
 
-Keep `.env.local` private and untracked. The `.env.example` file contains placeholders only.
+The existing production database has been inspected previously and its baseline schema was found without recorded migration-history rows. Re-check the current project before any production migration operation; database changes preserve customer rows, while the security migration resets legacy profile roles to `customer` until trusted app-metadata vendor roles are assigned.
 
-## Features Implemented
+### Expiry Edge Function (Optional)
 
-1. **Google OAuth & Supabase Backend**
-   - `Continue with Google` registration/login via `supabase.auth.signInWithOAuth({ provider: 'google' })`.
-   - Automatic `profiles` row creation via the `handle_new_user()` trigger on `auth.users`.
-   - Preserves scanned `?qr=CODE` URL parameters across the Google OAuth redirect so customers automatically receive their stamp after signing in.
-   - Includes a zero-config **Local Demo Mode** when `.env.local` is not set, so you can test the full scan, Ghibli animation, and 10-day expiration deduction immediately.
+The database cron job is preferred. If using the Edge Function instead, set a private random secret and deploy:
 
-2. **Rolling 10-Day Stamp Validity & Expiration Engine**
-   - Every issued stamp stores `issued_at` and `expires_at = issued_at + 10 days` in `public.stamps`.
-   - **On-scan & on-read timestamp verification**: Both `get_loyalty_card()` and `claim_stamp(p_qr_code)` call `expire_stale_stamps(auth.uid())` first, automatically marking any stamp older than 10 days as `expired` and writing a `-1` deduction entry into `public.stamp_events`.
-   - **Scheduled cron sweep**: `supabase/migrations/20261216000002_cron_expiration.sql` schedules an hourly `pg_cron` job (`0 * * * *`) calling `public.expire_all_stale_stamps()`. For hosts without `pg_cron`, `supabase/functions/expire-stamps/index.ts` provides a ready-to-schedule Edge Function.
-
-3. **Studio Ghibli Intro Animation & Loyalty Card UI**
-   - Plays a 3-scene Studio Ghibli-style animated sequence (warm dusk stall arrival → ladling emerald mint pani into golden puris → serving freshly plated chaat across the counter) whenever a customer scans a QR code before revealing their updated digital passport.
-   - Displays a 10-puri tray with per-stamp countdowns (`8d 21h left`, `2d 22h left`, `18h left`), color-coded urgency bars, active/expired/redeemed counters, and a `PURI-XXXXXX` reward voucher generator once 10 active stamps are collected.
-
-4. **Self-Hosted Vendor & QR Console**
-   - Unlocked with the stall PIN (`1947` by default, stored salted with `pgcrypto` in `stall_settings.vendor_pin_hash`).
-   - Generates one reusable, printable permanent counter QR placard with the deployed app path embedded; each customer can claim a stamp once every 6 hours.
-   - Includes one-click test buttons to seed an 11-day-old stamp (immediate deduction) or 9-day-old stamp (urgency warning).
-
----
-
-## Quick Start (Local Development & Self-Hosting)
-
-### 1. Run the Frontend Immediately (Demo Mode)
 ```bash
-npm install
-npm run dev
+npx supabase secrets set CRON_SECRET="REPLACE_WITH_A_RANDOM_SECRET"
+npx supabase functions deploy expire-stamps
 ```
 
-### 2. Connect Self-Hosted / Local Supabase + Google OAuth
-1. Start Supabase locally (requires Docker Desktop):
-   ```bash
-   npx supabase start
-   ```
-   This applies `supabase/migrations/*.sql` and seeds `CHATORI-COUNTER-01` from `supabase/seed.sql`.
-2. Copy `.env.example` to `.env.local` and fill in your Supabase URL, anon key, and Google OAuth Client ID & Secret (configured in Google Cloud Console with redirect URI `http://127.0.0.1:54321/auth/v1/callback` or your self-hosted Supabase `/auth/v1/callback`).
-3. Deploy the optional scheduled Edge Function if not using `pg_cron`:
-   ```bash
-   npx supabase functions deploy expire-stamps
-   ```
-4. Build & serve via Docker/Nginx for self-hosting:
-   ```bash
-   docker build --build-arg VITE_SUPABASE_URL=https://your-supabase-host --build-arg VITE_SUPABASE_ANON_KEY=your-key -t chatori-loyalty .
-   docker run -p 8080:80 chatori-loyalty
-   ```
+Configure the external scheduler to `POST` to the function URL with the `x-cron-secret` header. The function rejects requests when the secret is missing or incorrect. Never send the service-role key to a browser or external scheduler.
+
+Example request (the anon key is public; the cron secret is private):
+
+```bash
+curl -X POST "$SUPABASE_URL/functions/v1/expire-stamps" \
+  -H "apikey: $SUPABASE_ANON_KEY" \
+  -H "x-cron-secret: $CRON_SECRET"
+```
+
+## Local Development and Checks
+
+```bash
+npm ci
+npm run dev
+npm test
+npm run build
+```
+
+Without Supabase configuration the app displays a local preview only; it deliberately does not issue simulated stamps, purchase approvals, or vouchers. Keep `.env.local` private and untracked. `.env.example` contains placeholders.
+
+For local Supabase development, use Docker Desktop and run:
+
+```bash
+npx supabase start
+```
+
+Then copy `.env.example` to `.env.local`, configure the local Supabase URL and anon key, and configure Google OAuth in the local Supabase Auth settings.

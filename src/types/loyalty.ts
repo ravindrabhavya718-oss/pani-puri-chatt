@@ -31,6 +31,7 @@ export interface StampRecord {
 
 export interface StampEvent {
   id: string;
+  stamp_id?: string | null;
   event_type: StampEventType;
   delta: number;
   note: string;
@@ -42,29 +43,35 @@ export interface RewardVoucher {
   voucher_code: string;
   stamps_used: number;
   reward_description: string;
-  status: 'ready' | 'claimed' | 'cancelled';
+  status: 'ready' | 'claimed' | 'cancelled' | 'expired';
   created_at: string;
+  expires_at?: string;
   claimed_at: string | null;
+}
+
+export interface StampClaimRequest {
+  id: string;
+  status: 'pending' | 'approved' | 'rejected' | 'expired';
+  requested_at: string;
+  expires_at: string;
+  resolved_at?: string | null;
+  stamp_id?: string | null;
 }
 
 export interface LoyaltyCardPayload {
   profile: Profile | null;
   settings: StallSettings;
   active_stamps: StampRecord[];
+  stamp_history?: StampRecord[];
   active_count: number;
   expired_count: number;
   redeemed_count: number;
   recent_events: StampEvent[];
   vouchers: RewardVoucher[];
+  latest_claim_request?: StampClaimRequest | null;
+  next_claim_at?: string | null;
   server_time: string;
   expired_on_check?: number;
-  scan_status?: 'stamped';
-  new_stamp?: {
-    id: string;
-    issued_at: string;
-    expires_at: string;
-  };
-  new_voucher?: RewardVoucher;
 }
 
 export interface QrTokenRecord {
@@ -85,7 +92,9 @@ export interface VendorDashboardPayload {
     active_stamps: number;
     expired_stamps: number;
     redeemed_stamps: number;
-    expiring_within_48h: number;
+    total_rewards_issued: number;
+    total_rewards_redeemed: number;
+    pending_claims: number;
     swept_just_now: number;
   };
   qr_tokens: QrTokenRecord[];
@@ -93,10 +102,41 @@ export interface VendorDashboardPayload {
     id: string;
     voucher_code: string;
     reward_description: string;
-    status: 'ready' | 'claimed' | 'cancelled';
+    status: 'ready' | 'claimed' | 'cancelled' | 'expired';
     created_at: string;
+    expires_at: string;
     claimed_at: string | null;
     customer_name: string | null;
     customer_email: string | null;
   }>;
+  pending_claims: Array<{
+    id: string;
+    customer_id: string;
+    customer_name: string | null;
+    customer_email: string | null;
+    qr_label: string;
+    requested_at: string;
+    expires_at: string;
+  }>;
+  recent_activity: Array<{
+    id: string;
+    event_type: StampEventType;
+    delta: number;
+    note: string;
+    occurred_at: string;
+    customer_name: string | null;
+    customer_email: string | null;
+  }>;
+}
+
+export interface VendorCustomerSearchResult {
+  id: string;
+  full_name: string | null;
+  email: string | null;
+  created_at: string;
+  active_count: number;
+  expired_count: number;
+  redeemed_count: number;
+  stamp_history: StampRecord[];
+  recent_events: StampEvent[];
 }

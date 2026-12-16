@@ -30,11 +30,10 @@ export function GoogleSignInGate({
           <div className="auth-artwork-overlay">
             <span className="pill-mint">
               <Sparkles size={14} aria-hidden="true" />
-              Fresh Mint Pani · Crisp Puris
+              Chatori Gali · Fresh Mint Pani &amp; Crisp Puris
             </span>
             <p className="auth-artwork-quote">
-              “Every plate stamped fresh. Visit within 10 days to keep your rolling puri
-              passport alive!”
+              “A little crunch, a little mint, and a warm welcome back every time.”
             </p>
           </div>
         </div>
@@ -45,35 +44,35 @@ export function GoogleSignInGate({
               <QrCode size={18} aria-hidden="true" />
               <div>
                 <strong>QR Code Detected ({pendingQr})!</strong> Sign in with Google below
-                to verify your identity and claim your stamp.
+                to open your customer card and request purchase verification.
               </div>
             </div>
           )}
 
           <p className="eyebrow-spice">Chatori Gali · Digital Chaat Club</p>
           <h1 className="auth-heading">
-            Collect Crispy Pani Puri Stamps &amp; Earn Free Chaat
+            Welcome to Chatori Gali
           </h1>
           <p className="auth-lead">
-            Scan the stall QR code on every visit. Each earned stamp stays valid for{' '}
-            <strong>10 days</strong> — collect 10 active stamps to unlock a complimentary
-            plate of special pani puri or dahi chaat!
+            Enjoy your pani puri and chaat, then scan the counter QR to request a stamp.
+            The stall team confirms each purchase. Collect <strong>five active stamps</strong>{' '}
+            for a complimentary plate; each stamp is valid for <strong>10 days</strong>.
           </p>
 
           <ul className="auth-perks">
             <li>
               <QrCode size={17} aria-hidden="true" />
-              <span>Instant QR verification tied securely to your Google account</span>
+              <span>Your personal card is tied securely to your Google account</span>
             </li>
             <li>
               <Clock size={17} aria-hidden="true" />
               <span>
-                Transparent 10-day rolling expiration countdown on every single stamp
+                A clear 10-day expiry countdown for every individual stamp
               </span>
             </li>
             <li>
               <Sparkles size={17} aria-hidden="true" />
-              <span>Hand-crafted Ghibli-style stall prep story on every scan</span>
+              <span>Vendor confirmation prevents QR scans alone from issuing stamps</span>
             </li>
           </ul>
 

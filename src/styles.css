@@ -1237,6 +1237,7 @@ dialog::backdrop {
 
 input[type='text'],
 input[type='password'],
+input[type='search'],
 select {
   width: 100%;
   padding: 10px 14px;
@@ -1293,8 +1294,95 @@ select {
 
 .vendor-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
+}
+
+.profile-name-card {
+  width: min(620px, 100%);
+  margin-inline: auto;
+  display: grid;
+  gap: 14px;
+}
+
+.profile-name-form {
+  display: grid;
+  gap: 10px;
+}
+
+.profile-name-form input {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border-warm);
+  border-radius: 12px;
+  background: var(--bg-parchment);
+  color: var(--ink-tamarind);
+}
+
+.customer-profile-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--bg-parchment);
+  color: var(--ink-muted);
+  font-size: 0.86rem;
+}
+
+.cooldown-countdown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--warning-soft);
+  color: #7c4200;
+}
+
+.vendor-request-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.customer-search-results {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.customer-search-result {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--border-warm);
+  border-radius: 14px;
+  background: var(--bg-parchment);
+  color: var(--ink-muted);
+  font-size: 0.86rem;
+}
+
+.customer-search-result strong {
+  color: var(--ink-tamarind);
+}
+
+.customer-search-result details {
+  margin-top: 6px;
+}
+
+.customer-search-result summary {
+  cursor: pointer;
+  color: var(--mint-emerald);
+  font-weight: 700;
+}
+
+.customer-search-result .expiry-list {
+  margin-top: 8px;
 }
 
 .kpi-box {

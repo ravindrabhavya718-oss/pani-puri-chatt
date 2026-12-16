@@ -162,7 +162,7 @@ export function QrScannerDialog({
 
       <p className="dialog-copy">
         Point your camera at the counter QR placard, or enter the stall code below to
-        watch the Ghibli prep story and earn a 10-day stamp.
+        request purchase confirmation. A stamp is added only after the vendor approves it.
       </p>
 
       <div className="camera-box">
@@ -224,7 +224,7 @@ export function QrScannerDialog({
             className="btn-primary-chaat"
             disabled={scanning}
           >
-            {scanning ? 'Verifying...' : 'Verify & Stamp'}
+            {scanning ? 'Sending request...' : 'Request Purchase Approval'}
           </button>
         </div>
       </form>

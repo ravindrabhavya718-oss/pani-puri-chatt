@@ -37,9 +37,9 @@ const SCENES: Scene[] = [
     image: `${import.meta.env.BASE_URL}assets/ghibli/scene-3-serve.jpg`,
     alt: 'Studio Ghibli illustration of the smiling host serving an appetizing plate of pani puri and dahi chaat',
     eyebrow: 'Scene 3 · Served With Love',
-    title: 'Your Stamp Is Ready!',
+    title: 'A Little Reward for You',
     subtitle:
-      'Freshly plated across the counter — revealing your rolling 10-day digital loyalty card.',
+      'Freshly plated across the counter, with every visit adding a little joy to your puri passport.',
     motionClass: 'ghibli-pan-right',
   },
 ];
@@ -138,7 +138,7 @@ export function GhibliIntroOverlay({
           <div className="ghibli-top-bar">
             <span className="ghibli-badge">
               <Sparkles size={14} aria-hidden="true" />
-              {scannedCode ? `QR Verified: ${scannedCode}` : 'Chatori Gali Story'}
+              {scannedCode ? `Purchase Confirmed: ${scannedCode}` : 'Chatori Gali Story'}
             </span>
 
             <div className="ghibli-controls">
