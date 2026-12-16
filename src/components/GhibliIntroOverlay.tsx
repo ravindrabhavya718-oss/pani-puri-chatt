@@ -14,7 +14,7 @@ interface Scene {
 const SCENES: Scene[] = [
   {
     id: 0,
-    image: '/assets/ghibli/scene-1-stall.jpg',
+    image: `${import.meta.env.BASE_URL}assets/ghibli/scene-1-stall.jpg`,
     alt: 'Studio Ghibli illustration of a cheerful young woman behind a lantern-lit pani puri stall at dusk',
     eyebrow: 'Scene 1 · Warm Dusk Arrival',
     title: 'Welcome to Chatori Gali',
@@ -24,7 +24,7 @@ const SCENES: Scene[] = [
   },
   {
     id: 1,
-    image: '/assets/ghibli/scene-2-prep.jpg',
+    image: `${import.meta.env.BASE_URL}assets/ghibli/scene-2-prep.jpg`,
     alt: 'Studio Ghibli illustration of the stall host ladling emerald mint water into a crisp golden puri',
     eyebrow: 'Scene 2 · Handcrafted Crispness',
     title: 'Ladling the Fresh Pani',
@@ -34,7 +34,7 @@ const SCENES: Scene[] = [
   },
   {
     id: 2,
-    image: '/assets/ghibli/scene-3-serve.jpg',
+    image: `${import.meta.env.BASE_URL}assets/ghibli/scene-3-serve.jpg`,
     alt: 'Studio Ghibli illustration of the smiling host serving an appetizing plate of pani puri and dahi chaat',
     eyebrow: 'Scene 3 · Served With Love',
     title: 'Your Stamp Is Ready!',

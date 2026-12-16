@@ -20,7 +20,7 @@ export function GoogleSignInGate({
       <article className="auth-card">
         <div className="auth-artwork-col">
           <img
-            src="/assets/ghibli/scene-1-stall.jpg"
+            src={`${import.meta.env.BASE_URL}assets/ghibli/scene-1-stall.jpg`}
             alt="Warm Studio Ghibli illustration of Chatori Gali Pani Puri and Chaat stall at dusk"
             width={1200}
             height={900}
